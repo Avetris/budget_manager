@@ -18,7 +18,7 @@ export class GeneratorService {
 
     async generateBudgetPdf(budget: Budget, company: Company): Promise<void> {
         const iconBase64 = await this.getBase64ImageFromUrl(company.icon)
-        const images = [iconBase64, iconBase64, iconBase64, iconBase64, iconBase64] //budget.images ? await this.getImages(budget.images) : []
+        const images = budget.images ? await this.getImages(budget.images) : []
 
         console.log(this.translocoService.translate("pdf.num_budget"))
         const docDefinition: TDocumentDefinitions = {
@@ -195,76 +195,72 @@ export class GeneratorService {
             ]
         ];
 
-        if (budget.groups && budget.groups.length > 0) {
-            budget.groups.forEach(group => {
-                const activeGroupTasks = (group.tasks || []).filter(t => t.count > 0);
+        budget.groups.forEach(group => {
+            const activeGroupTasks = (group.tasks || []).filter(t => t.count > 0);
 
-                // Solo mostramos el grupo si tiene al menos una tarea con cantidad > 0
-                if (activeGroupTasks.length > 0) {
-                    // Fila de encabezado de grupo (ocupa las 4 columnas con colSpan)
+            // Solo mostramos el grupo si tiene al menos una tarea con cantidad > 0
+            if (activeGroupTasks.length > 0) {
+                // Fila de encabezado de grupo (ocupa las 4 columnas con colSpan)
+                tableBody.push([
+                    {
+                        text: group.name.toUpperCase(),
+                        bold: true,
+                        fontSize: 9,
+                        fillColor: '#f1f5f9', // Color de fondo gris claro para diferenciar el grupo
+                        colSpan: 4,
+                        margin: [2, 4, 2, 4] as [number, number, number, number]
+                    },
+                    {}, {}, {} // Celdas vacías requeridas por pdfmake al usar colSpan: 4
+                ]);
+
+                activeGroupTasks.forEach(task => {
+                    tableBody.push(this.buildTaskRow(task, true)); // true aplica un sangrado suave
+                });
+                const groupTotal = activeGroupTasks.reduce((acc, item) => acc + (item.price * item.count), 0);
+
+                tableBody.push([
+                    {
+                        text: `${this.translocoService.translate("pdf.subtotal")} ${group.name}: `,
+                        bold: true,
+                        alignment: 'right',
+                        fontSize: 8,
+                        color: '#475569',
+                        colSpan: 3,
+                        margin: [0, 2, 4, 4] as [number, number, number, number]
+                    },
+                    {}, {},
+                    {
+                        text: this.formatCurrency(groupTotal),
+                        bold: true,
+                        alignment: 'right',
+                        fontSize: 8,
+                        color: '#0f172a',
+                        margin: [0, 2, 0, 4] as [number, number, number, number]
+                    }
+                ]);
+            }
+        });
+
+        if (budget.ungroupedTasks && budget.ungroupedTasks.length > 0) {
+            const activeUngrouped = budget.ungroupedTasks.filter(t => t.count > 0);
+            if (activeUngrouped.length > 0) {
+                if (budget.groups && budget.groups.length > 0) {
                     tableBody.push([
                         {
-                            text: group.name.toUpperCase(),
+                            text: 'OTRAS TAREAS',
                             bold: true,
                             fontSize: 9,
-                            fillColor: '#f1f5f9', // Color de fondo gris claro para diferenciar el grupo
+                            fillColor: '#f8fafc',
                             colSpan: 4,
                             margin: [2, 4, 2, 4] as [number, number, number, number]
                         },
-                        {}, {}, {} // Celdas vacías requeridas por pdfmake al usar colSpan: 4
-                    ]);
-
-                    // Insertar las tareas pertenecientes al grupo
-                    activeGroupTasks.forEach(task => {
-                        tableBody.push(this.buildTaskRow(task, true)); // true aplica un sangrado suave
-                    });
-                    const groupTotal = activeGroupTasks.reduce((acc, item) => acc + (item.price * item.count), 0);
-
-                    tableBody.push([
-                        {
-                            text: `${this.translocoService.translate("pdf.subtotal")} ${group.name}: `,
-                            bold: true,
-                            alignment: 'right',
-                            fontSize: 8,
-                            color: '#475569',
-                            colSpan: 3,
-                            margin: [0, 2, 4, 4] as [number, number, number, number]
-                        },
-                        {}, {},
-                        {
-                            text: this.formatCurrency(groupTotal),
-                            bold: true,
-                            alignment: 'right',
-                            fontSize: 8,
-                            color: '#0f172a',
-                            margin: [0, 2, 0, 4] as [number, number, number, number]
-                        }
+                        {}, {}, {}
                     ]);
                 }
-            });
 
-
-            if (budget.ungroupedTasks && budget.ungroupedTasks.length > 0) {
-                const activeUngrouped = budget.ungroupedTasks.filter(t => t.count > 0);
-                if (activeUngrouped.length > 0) {
-                    /*if (budget.groups && budget.groups.length > 0) {
-                        tableBody.push([
-                            {
-                                text: 'OTRAS TAREAS',
-                                bold: true,
-                                fontSize: 9,
-                                fillColor: '#f8fafc',
-                                colSpan: 4,
-                                margin: [2, 4, 2, 4] as [number, number, number, number]
-                            },
-                            {}, {}, {}
-                        ]);
-                    }*/
-
-                    activeUngrouped.forEach(task => {
-                        tableBody.push(this.buildTaskRow(task, false));
-                    });
-                }
+                activeUngrouped.forEach(task => {
+                    tableBody.push(this.buildTaskRow(task, false));
+                });
             }
         }
 
