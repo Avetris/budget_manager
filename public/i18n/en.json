@@ -8,14 +8,20 @@
         "save": "Save",
         "close": "Close",
         "items": "{{items}} items",
-        "saving": "Saving"
+        "saving": "Saving",
+        "delete": "Delete",
+        "more": "More actions",
+        "back": "Back"
     },
     "login": {
         "title": "Sign In",
         "subtitle": "Sign in to access your financial manager",
         "user": "Username",
         "password": "Password",
-        "error": "Incorrect username or password"
+        "error": "Incorrect username or password",
+        "submit": "Sign in",
+        "offline": "You need a connection to sign in",
+        "toggle_password": "Show or hide password"
     },
     "logout": "Sign Out",
     "loading": {
@@ -32,7 +38,8 @@
             "draft": "Draft",
             "sent": "Sent",
             "accepted": "Accepted",
-            "rejected": "Rejected"
+            "rejected": "Rejected",
+            "all": "All statuses"
         },
         "empty": {
             "title": "No Budgets",
@@ -45,16 +52,23 @@
             "add": "New Budget",
             "create": "Create Budget",
             "edit": "Edit Budget",
-            "delete": "Delete Task",
+            "delete": "Delete budget",
             "client_reset": "Update client data",
-            "add_images": "Add Image"
+            "add_images": "Add Image",
+            "pdf": "PDF",
+            "change_status": "Change status",
+            "duplicate": "Duplicate",
+            "delete_task": "Delete task",
+            "delete_group": "Delete subgroup",
+            "move_up": "Move up",
+            "move_down": "Move down"
         },
         "date": "Date",
         "create_title": "New Budget",
         "edit_title": "Edit Budget",
         "number": "Budget No.",
         "client": "Client",
-        "ungrouped_tasks": "Main / Standalone Tasks",
+        "ungrouped_tasks": "Tasks without subgroup",
         "select_from_catalog": "Load from Task Catalog",
         "custom_task": "Write a custom task",
         "count": "Quantity",
@@ -66,7 +80,15 @@
         "vat_rate": "VAT Rate",
         "subtotal": "Subtotal",
         "vat_amount": "VAT",
-        "total": "Budget Total"
+        "total": "Budget Total",
+        "number_taken": "A budget with this number already exists",
+        "no_clients_hint": "Create a client in the Clients tab first",
+        "client_refreshed": "Client data updated",
+        "group_name_placeholder": "E.g. Ground floor / Painting",
+        "subtotal_no_vat": "Subtotal (excl. VAT)",
+        "total_with_vat": "Total (incl. VAT)",
+        "delete_title": "Delete budget",
+        "delete_message": "Delete budget {{number}}? Its saved versions will no longer be visible either."
     },
     "clients": {
         "create_title": "New Client",
@@ -92,7 +114,9 @@
             "create": "Create Client",
             "edit": "Edit Client",
             "delete": "Delete Client"
-        }
+        },
+        "delete_title": "Delete client",
+        "delete_message": "Delete {{name}}? Existing budgets keep their data."
     },
     "company_config": {
         "title": "Company Settings",
@@ -109,7 +133,10 @@
             "email": "Email Address",
             "web": "Website",
             "street": "Street and Number",
-            "city": "City and Postal Code"
+            "city": "City and Postal Code",
+            "logo": "Logo",
+            "logo_hint": "Shown in the PDF header",
+            "logo_upload": "Upload logo"
         },
         "header": {
             "title": "Header Lines (Services)",
@@ -149,7 +176,10 @@
         "price_total": "TOTAL",
         "conditions": "GENERAL CONDITIONS",
         "warranty": "WORK WARRANTY",
-        "annex": "PHOTOGRAPHIC ANNEX"
+        "annex": "PHOTOGRAPHIC ANNEX",
+        "date": "Date",
+        "other_tasks": "OTHER TASKS",
+        "generating": "Generating PDF..."
     },
     "tasks": {
         "create_title": "New Task / Service",
@@ -163,21 +193,24 @@
             "h": "Per Hour",
             "m2": "Per Square Metre",
             "m": "Per Linear Metre",
-            "global": "Fixed / Global Price"
+            "global": "Fixed / Global Price",
+            "kg": "Per kilo"
         },
         "units_single": {
             "ud": "Unit",
             "h": "Hour",
             "m2": "Square Metre",
             "m": "Linear Metre",
-            "global": "Total"
+            "global": "Total",
+            "kg": "Kilo"
         },
         "units_short": {
             "ud": "unit",
             "h": "h",
             "m2": "m2",
             "m": "m",
-            "global": "total"
+            "global": "total",
+            "kg": "kg"
         },
         "description": "Detailed Service Description",
         "description_placeholder": "Describe what this task involves so it appears in the budget...",
@@ -193,7 +226,9 @@
             "edit": "Edit Task",
             "delete": "Delete Task",
             "save": "Save Task"
-        }
+        },
+        "delete_title": "Delete task",
+        "delete_message": "Remove \"{{name}}\" from the catalog? Existing budgets don't change."
     },
     "tabs": {
         "budgets": "Budgets",
@@ -204,5 +239,41 @@
         "required": "This field is required",
         "invalid_email": "Please enter a valid email address",
         "min_zero": "The minimum value is 0"
+    },
+    "app": {
+        "offline": "Offline",
+        "offline_hint": "Working offline: changes are stored on this device and synced when the connection is back.",
+        "sync": "Sync",
+        "sync_last": "Synced at {{time}}. Click to check for changes.",
+        "account": "Account",
+        "no_access_title": "No access",
+        "no_access": "Your user has no company assigned. Contact the administrator.",
+        "no_access_offline": "Your settings could not be loaded offline. Connect to the internet and try again.",
+        "update_ready": "A new version is available",
+        "reload": "Reload"
+    },
+    "versions": {
+        "title": "Saved versions",
+        "hint": "Each version stores an exact copy of the budget and company data at that moment; the PDF is rebuilt from it.",
+        "empty": "No version saved yet",
+        "preview": "Preview PDF",
+        "save_new": "Generate and save version",
+        "list": "View versions ({{count}})",
+        "count": "{{count}} saved versions",
+        "saved": "Version v{{version}} saved",
+        "view": "View PDF",
+        "download": "Download PDF",
+        "delete_title": "Delete version",
+        "delete_message": "Delete version v{{version}}? This cannot be undone."
+    },
+    "errors": {
+        "load": "Data could not be loaded",
+        "save": "Changes could not be saved",
+        "delete": "Could not delete",
+        "sync": "Could not sync with the server",
+        "pdf": "The PDF could not be generated",
+        "upload": "The image could not be uploaded",
+        "form_invalid": "Check the fields marked in red",
+        "images_offline": "New images need a connection to be uploaded"
     }
 }

@@ -6,7 +6,10 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "start:emulator": "ng serve -c emulator",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-budgets",
+    "seed:emulator": "node scripts/seed-emulator.mjs"
   },
   "prettier": {
     "printWidth": 100,

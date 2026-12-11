@@ -9,6 +9,6 @@ export interface Company {
     nif: string
     email: string
     header: string[]
-    conditions: string,
+    conditions: string
     garanty: string
 }

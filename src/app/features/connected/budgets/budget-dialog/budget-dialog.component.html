@@ -2,307 +2,282 @@
 <mat-progress-bar mode="indeterminate" class="dialog-progress-bar"></mat-progress-bar>
 }
 <div class="dialog-header">
-    <h2 mat-dialog-title>
-        {{ (isEditing ? 'budgets.edit_title' : 'budgets.create_title') | transloco }}
-    </h2>
-    <button mat-icon-button (click)="onCancel()" aria-label="Close">
-        <mat-icon>close</mat-icon>
-    </button>
+  <h2 mat-dialog-title>
+    {{ (isEditing ? 'budgets.edit_title' : 'budgets.create_title') | transloco }}
+  </h2>
+  <button mat-icon-button (click)="onCancel()" [attr.aria-label]="'generic.close' | transloco">
+    <mat-icon>close</mat-icon>
+  </button>
 </div>
 
-<mat-dialog-content class="dialog-content">
-    @if (isSaving()) {
-    <div class="saving-overlay">
-        <mat-spinner diameter="48"></mat-spinner>
-        <p class="saving-text">{{ 'budgets.saving_and_uploading' | transloco }}</p>
+<!-- One task card, shared by loose tasks and group tasks -->
+<ng-template #taskCard let-taskGroup let-list="list" let-index="index">
+  <div [formGroup]="taskGroup" class="task-item-card">
+    <div class="task-card-top">
+      <mat-form-field appearance="outline" class="catalog-field">
+        <mat-label>{{ 'budgets.select_from_catalog' | transloco }}</mat-label>
+        <mat-select [value]="taskGroup.get('taskId')?.value" (selectionChange)="onSelectTaskFromCatalog(taskGroup, $event.value)">
+          <mat-option value="">-- {{ 'budgets.custom_task' | transloco }} --</mat-option>
+          @for (t of taskService.tasks(); track t.id) {
+          <mat-option [value]="t.id">{{ t.title }} ({{ t.price | currency: 'EUR' : 'symbol' : '1.2-2' }})</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <div class="task-card-tools">
+        <button type="button" mat-icon-button [disabled]="index === 0" (click)="moveTask(list, index, -1)"
+          [matTooltip]="'budgets.actions.move_up' | transloco">
+          <mat-icon>arrow_upward</mat-icon>
+        </button>
+        <button type="button" mat-icon-button [disabled]="index === list.length - 1" (click)="moveTask(list, index, 1)"
+          [matTooltip]="'budgets.actions.move_down' | transloco">
+          <mat-icon>arrow_downward</mat-icon>
+        </button>
+        <button type="button" mat-icon-button color="warn" (click)="removeTask(list, index)"
+          [matTooltip]="'budgets.actions.delete_task' | transloco">
+          <mat-icon>delete_outline</mat-icon>
+        </button>
+      </div>
     </div>
+
+    <mat-form-field appearance="outline" class="full-width">
+      <mat-label>{{ 'tasks.title_label' | transloco }}</mat-label>
+      <input matInput formControlName="title" />
+      @if (taskGroup.get('title')?.hasError('required')) {
+      <mat-error>{{ 'validations.required' | transloco }}</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="full-width">
+      <mat-label>{{ 'tasks.description' | transloco }}</mat-label>
+      <textarea matInput formControlName="description" cdkTextareaAutosize cdkAutosizeMinRows="1"
+        cdkAutosizeMaxRows="8"></textarea>
+    </mat-form-field>
+
+    <div class="task-metrics-row">
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'budgets.count' | transloco }}</mat-label>
+        <input matInput type="number" formControlName="count" min="0" step="any" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'tasks.unit' | transloco }}</mat-label>
+        <mat-select formControlName="unit">
+          @for (u of units; track u) {
+          <mat-option [value]="u">{{ 'tasks.units_single.' + u | transloco }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'tasks.price' | transloco }}</mat-label>
+        <input matInput type="number" formControlName="price" step="0.01" min="0" />
+        <span matTextSuffix>€</span>
+      </mat-form-field>
+
+      <div class="line-total">
+        {{ (taskGroup.get('price')?.value || 0) * (taskGroup.get('count')?.value || 0) | currency: 'EUR' : 'symbol' : '1.2-2' }}
+      </div>
+    </div>
+
+    @if (!taskGroup.get('taskId')?.value) {
+    <mat-checkbox formControlName="saveToCatalog" class="save-catalog-checkbox">
+      {{ 'budgets.save_to_catalog_hint' | transloco }}
+    </mat-checkbox>
     }
-    <form [formGroup]="form" id="budgetForm" (ngSubmit)="onSave()" class="budget-form">
+  </div>
+</ng-template>
 
-        <div class="form-row-2">
-            <mat-form-field appearance="outline">
-                <mat-label>{{ 'budgets.number' | transloco }}</mat-label>
-                <input matInput formControlName="number" readonly />
-            </mat-form-field>
+<mat-dialog-content class="dialog-content">
+  @if (isSaving()) {
+  <div class="saving-overlay">
+    <mat-spinner diameter="48"></mat-spinner>
+    <p class="saving-text">{{ 'budgets.saving_and_uploading' | transloco }}</p>
+  </div>
+  }
+  <form [formGroup]="form" id="budgetForm" (ngSubmit)="onSave()" class="budget-form">
 
-            <mat-form-field appearance="outline">
-                <mat-label>{{ 'budgets.client' | transloco }}</mat-label>
-                <mat-select formControlName="client" [compareWith]="clientComparisonFunction">
-                    @for (client of clientService.clients(); track client.id) {
-                    <mat-option [value]="client">
-                        {{ client.name }} {{ client.nif ? '(' + client.nif + ')' : '' }}
-                    </mat-option>
-                    }
-                </mat-select>
-                <button type="button" mat-icon-button color="primary" matSuffix
-                    [matTooltip]="'budgets.actions.client_reset' | transloco" [disabled]="!form.get('client')?.value"
-                    (click)="refreshClient($event)">
-                    <mat-icon>refresh</mat-icon>
-                </button>
-            </mat-form-field>
+    <div class="form-row-3">
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'budgets.number' | transloco }}</mat-label>
+        <input matInput formControlName="number" />
+        @if (form.controls.number.hasError('taken')) {
+        <mat-error>{{ 'budgets.number_taken' | transloco }}</mat-error>
+        }
+      </mat-form-field>
 
-            <mat-form-field appearance="outline">
-                <mat-label>{{ 'budgets.date' | transloco }}</mat-label>
-                <input matInput type="date" formControlName="date" />
-            </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'budgets.client' | transloco }}</mat-label>
+        <mat-select formControlName="client" [compareWith]="clientComparisonFunction">
+          @for (client of clientService.clients(); track client.id) {
+          <mat-option [value]="client">
+            {{ client.name }} {{ client.nif ? '(' + client.nif + ')' : '' }}
+          </mat-option>
+          }
+        </mat-select>
+        @if (isEditing) {
+        <button type="button" mat-icon-button matSuffix [matTooltip]="'budgets.actions.client_reset' | transloco"
+          [disabled]="!form.controls.client.value" (click)="refreshClient($event)">
+          <mat-icon>refresh</mat-icon>
+        </button>
+        }
+        @if (form.controls.client.hasError('required')) {
+        <mat-error>{{ 'validations.required' | transloco }}</mat-error>
+        }
+        @if (clientService.clients().length === 0) {
+        <mat-hint>{{ 'budgets.no_clients_hint' | transloco }}</mat-hint>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'budgets.date' | transloco }}</mat-label>
+        <input matInput type="date" formControlName="date" />
+      </mat-form-field>
+    </div>
+
+    <div class="section-container">
+      <div class="section-header">
+        <h3>{{ 'budgets.groups_title' | transloco }}</h3>
+        <button type="button" mat-stroked-button (click)="addGroup()">
+          <mat-icon>create_new_folder</mat-icon> {{ 'budgets.actions.add_group' | transloco }}
+        </button>
+      </div>
+
+      <div class="groups-list">
+        @for (groupControl of groups.controls; track groupControl; let groupIdx = $index) {
+        <mat-expansion-panel [formGroup]="groupControl" expanded class="group-panel">
+          <mat-expansion-panel-header>
+            <mat-panel-title class="font-bold">
+              {{ groupControl.get('name')?.value || ('budgets.group_placeholder' | transloco) }}
+            </mat-panel-title>
+            <mat-panel-description>
+              {{ 'generic.items' | transloco: { items: getGroupTasks(groupIdx).length } }}
+            </mat-panel-description>
+          </mat-expansion-panel-header>
+
+          <div class="group-content">
+            <div class="group-title-row">
+              <mat-form-field appearance="outline" class="full-width">
+                <mat-label>{{ 'budgets.group_name' | transloco }}</mat-label>
+                <input matInput formControlName="name" [placeholder]="'budgets.group_name_placeholder' | transloco" />
+              </mat-form-field>
+              <button type="button" mat-icon-button color="warn" (click)="removeGroup(groupIdx)"
+                [matTooltip]="'budgets.actions.delete_group' | transloco">
+                <mat-icon>delete</mat-icon>
+              </button>
+            </div>
+
+            <div class="tasks-list">
+              @for (taskGroup of getGroupTasks(groupIdx).controls; track taskGroup; let taskIdx = $index) {
+              <ng-container
+                *ngTemplateOutlet="taskCard; context: { $implicit: taskGroup, list: getGroupTasks(groupIdx), index: taskIdx }"></ng-container>
+              }
+            </div>
+
+            <button type="button" mat-button class="mt-2" (click)="addTaskToGroup(groupIdx)">
+              <mat-icon>add</mat-icon> {{ 'budgets.actions.add_task_to_group' | transloco }}
+            </button>
+          </div>
+        </mat-expansion-panel>
+        }
+      </div>
+    </div>
+
+    <div class="section-container">
+      <div class="section-header">
+        <h3>{{ 'budgets.ungrouped_tasks' | transloco }}</h3>
+        <button type="button" mat-stroked-button (click)="addUngroupedTask()">
+          <mat-icon>add</mat-icon> {{ 'budgets.actions.add_task' | transloco }}
+        </button>
+      </div>
+
+      <div class="tasks-list">
+        @for (taskGroup of ungroupedTasks.controls; track taskGroup; let i = $index) {
+        <ng-container
+          *ngTemplateOutlet="taskCard; context: { $implicit: taskGroup, list: ungroupedTasks, index: i }"></ng-container>
+        }
+      </div>
+    </div>
+
+    <div class="section-container">
+      <div class="section-header">
+        <h3>{{ 'budgets.images_title' | transloco }}</h3>
+        <input type="file" #fileInput (change)="onFileSelected($event)" multiple accept="image/*"
+          class="hidden-file-input" />
+        <button type="button" mat-stroked-button (click)="fileInput.click()">
+          <mat-icon>attach_file</mat-icon> {{ 'budgets.actions.add_images' | transloco }}
+        </button>
+      </div>
+      @if (!network.online()) {
+      <p class="offline-note">{{ 'errors.images_offline' | transloco }}</p>
+      }
+
+      <div class="image-previews-grid">
+        @for (url of existingImages(); track url; let i = $index) {
+        <div class="image-preview-card">
+          <img [src]="url" alt="" loading="lazy" />
+          <button type="button" mat-icon-button color="warn" class="remove-img-btn" (click)="removeExistingImage(i)">
+            <mat-icon>cancel</mat-icon>
+          </button>
         </div>
-
-        <div class="section-container">
-            <div class="section-header">
-                <h3>{{ 'budgets.ungrouped_tasks' | transloco }}</h3>
-                <button type="button" mat-stroked-button (click)="addUngroupedTask()">
-                    <mat-icon>add</mat-icon> {{ 'budgets.actions.add_task' | transloco }}
-                </button>
-            </div>
-
-            <div formArrayName="ungroupedTasks" class="tasks-list">
-                @for (taskGroup of ungroupedTasks.controls; track $index) {
-                <div [formGroupName]="$index" class="task-item-card">
-
-                    <mat-form-field appearance="outline" class="full-width">
-                        <mat-label>{{ 'budgets.select_from_catalog' | transloco }}</mat-label>
-                        <mat-select (selectionChange)="onSelectTaskFromCatalog(taskGroup, $event.value)">
-                            <mat-option value="">-- {{ 'budgets.custom_task' | transloco }} --</mat-option>
-                            @for (t of taskService.tasks(); track t.id) {
-                            <mat-option [value]="t.id">{{ t.title }} ({{ t.price }}€)</mat-option>
-                            }
-                        </mat-select>
-                    </mat-form-field>
-
-                    <div class="form-row-2">
-                        <mat-form-field appearance="outline">
-                            <mat-label>{{ 'tasks.title_label' | transloco }}</mat-label>
-                            <input matInput formControlName="title" />
-                        </mat-form-field>
-
-                        <mat-form-field appearance="outline">
-                            <mat-label>{{ 'tasks.description' | transloco }}</mat-label>
-                            <input matInput formControlName="description" />
-                        </mat-form-field>
-                    </div>
-
-                    <div class="task-metrics-row">
-                        <mat-form-field appearance="outline">
-                            <mat-label>{{ 'budgets.count' | transloco }}</mat-label>
-                            <input matInput type="number" formControlName="count" min="1" />
-                        </mat-form-field>
-
-                        <mat-form-field appearance="outline">
-                            <mat-label>{{ 'tasks.price' | transloco }}</mat-label>
-                            <input matInput type="number" formControlName="price" step="0.01" />
-                            <span matSuffix>€</span>
-                        </mat-form-field>
-
-                        <mat-form-field appearance="outline">
-                            <mat-label>{{ 'tasks.unit' | transloco }}</mat-label>
-                            <mat-select formControlName="unit">
-                                <mat-option value="ud">{{ 'tasks.units_single.ud' | transloco}}</mat-option>
-                                <mat-option value="h">{{ 'tasks.units_single.h' | transloco}}</mat-option>
-                                <mat-option value="m2">{{ 'tasks.units_single.m2' | transloco}}</mat-option>
-                                <mat-option value="m">{{ 'tasks.units_single.m' | transloco}}</mat-option>
-                                <mat-option value="global">{{ 'tasks.units_single.global' |
-                                    transloco}}</mat-option>
-                            </mat-select>
-                        </mat-form-field>
-
-                        <button type="button" mat-icon-button color="warn" (click)="removeUngroupedTask($index)">
-                            <mat-icon>delete</mat-icon>
-                        </button>
-                    </div>
-
-                    @if (!taskGroup.get('taskId')?.value) {
-                    <mat-checkbox formControlName="saveToCatalog" class="save-catalog-checkbox">
-                        {{ 'budgets.save_to_catalog_hint' | transloco }}
-                    </mat-checkbox>
-                    }
-                </div>
-                }
-            </div>
+        }
+        @for (preview of previewImageUrls(); track preview; let i = $index) {
+        <div class="image-preview-card local-new">
+          <img [src]="preview" alt="" />
+          <button type="button" mat-icon-button color="warn" class="remove-img-btn" (click)="removeNewImage(i)">
+            <mat-icon>cancel</mat-icon>
+          </button>
         </div>
+        }
+      </div>
+    </div>
 
-        <div class="section-container">
-            <div class="section-header">
-                <h3>{{ 'budgets.groups_title' | transloco }}</h3>
-                <button type="button" mat-stroked-button (click)="addGroup()">
-                    <mat-icon>create_new_folder</mat-icon> {{ 'budgets.actions.add_group' | transloco }}
-                </button>
-            </div>
+    <div class="totals-summary-card">
+      <div class="vat-selector-box">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'budgets.vat_rate' | transloco }}</mat-label>
+          <mat-select formControlName="vatRate">
+            @for (rate of vatRates; track rate) {
+            <mat-option [value]="rate">{{ rate }}%</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </div>
 
-            <div formArrayName="groups" class="groups-list">
-                @for (groupControl of groups.controls; track $index; let groupIdx = $index) {
-                <mat-expansion-panel [formGroupName]="groupIdx" expanded class="group-panel">
-                    <mat-expansion-panel-header>
-                        <mat-panel-title class="font-bold">
-                            {{ groupControl.get('name')?.value || ('budgets.group_placeholder' | transloco) }}
-                        </mat-panel-title>
-                    </mat-expansion-panel-header>
-
-                    <div class="group-content">
-                        <div class="group-title-row">
-                            <mat-form-field appearance="outline" class="full-width">
-                                <mat-label>{{ 'budgets.group_name' | transloco }}</mat-label>
-                                <input matInput formControlName="name" placeholder="Ej: Planta Baja / Pintura" />
-                            </mat-form-field>
-
-                            <button type="button" mat-icon-button color="warn" (click)="removeGroup(groupIdx)">
-                                <mat-icon>delete</mat-icon>
-                            </button>
-                        </div>
-
-                        <div formArrayName="tasks" class="tasks-list">
-                            @for (taskGroup of getGroupTasks(groupIdx).controls; track $index; let taskIdx = $index) {
-                            <div [formGroupName]="taskIdx" class="task-item-card inner-group">
-
-                                <mat-form-field appearance="outline" class="full-width">
-                                    <mat-label>{{ 'budgets.select_from_catalog' | transloco }}</mat-label>
-                                    <mat-select (selectionChange)="onSelectTaskFromCatalog(taskGroup, $event.value)">
-                                        <mat-option value="">-- {{ 'budgets.custom_task' | transloco }} --</mat-option>
-                                        @for (t of taskService.tasks(); track t.id) {
-                                        <mat-option [value]="t.id">{{ t.title }} ({{ t.price }}€)</mat-option>
-                                        }
-                                    </mat-select>
-                                </mat-form-field>
-
-                                <div class="form-row-2">
-                                    <mat-form-field appearance="outline">
-                                        <mat-label>{{ 'tasks.title_label' | transloco }}</mat-label>
-                                        <input matInput formControlName="title" />
-                                    </mat-form-field>
-
-                                    <mat-form-field appearance="outline">
-                                        <mat-label>{{ 'tasks.description' | transloco }}</mat-label>
-                                        <input matInput formControlName="description" />
-                                    </mat-form-field>
-                                </div>
-
-                                <div class="task-metrics-row">
-                                    <mat-form-field appearance="outline">
-                                        <mat-label>{{ 'budgets.count' | transloco }}</mat-label>
-                                        <input matInput type="number" formControlName="count" min="1" />
-                                    </mat-form-field>
-
-                                    <mat-form-field appearance="outline">
-                                        <mat-label>{{ 'tasks.price' | transloco }}</mat-label>
-                                        <input matInput type="number" formControlName="price" step="0.01" />
-                                        <span matSuffix>€</span>
-                                    </mat-form-field>
-
-                                    <mat-form-field appearance="outline">
-                                        <mat-label>{{ 'tasks.unit' | transloco }}</mat-label>
-                                        <mat-select formControlName="unit">
-                                            <mat-option value="ud">{{ 'tasks.units_single.ud' | transloco}}</mat-option>
-                                            <mat-option value="h">{{ 'tasks.units_single.h' | transloco}}</mat-option>
-                                            <mat-option value="m2">{{ 'tasks.units_single.m2' | transloco}}</mat-option>
-                                            <mat-option value="m">{{ 'tasks.units_single.m' | transloco}}</mat-option>
-                                            <mat-option value="global">{{ 'tasks.units_single.global' |
-                                                transloco}}</mat-option>
-                                        </mat-select>
-                                    </mat-form-field>
-
-                                    <button type="button" mat-icon-button color="warn"
-                                        (click)="removeTaskFromGroup(groupIdx, taskIdx)">
-                                        <mat-icon>delete</mat-icon>
-                                    </button>
-                                </div>
-
-                                @if (!taskGroup.get('taskId')?.value) {
-                                <mat-checkbox formControlName="saveToCatalog" class="save-catalog-checkbox">
-                                    {{ 'budgets.save_to_catalog_hint' | transloco }}
-                                </mat-checkbox>
-                                }
-                            </div>
-                            }
-                        </div>
-
-                        <button type="button" mat-button class="mt-2" (click)="addTaskToGroup(groupIdx)">
-                            <mat-icon>add</mat-icon> {{ 'budgets.actions.add_task_to_group' | transloco }}
-                        </button>
-                    </div>
-                </mat-expansion-panel>
-                }
-            </div>
+      <div class="totals-breakdown">
+        <div class="total-row">
+          <span>{{ 'budgets.subtotal_no_vat' | transloco }}:</span>
+          <strong>{{ totals().subtotal | currency: 'EUR' : 'symbol' : '1.2-2' }}</strong>
         </div>
-
-        <div class="section-container">
-            <div class="section-header">
-                <h3>{{ 'budgets.images_title' | transloco }}</h3>
-                <input type="file" #fileInput (change)="onFileSelected($event)" multiple accept="image/*"
-                    class="hidden-file-input" />
-                <button type="button" mat-stroked-button (click)="fileInput.click()">
-                    <mat-icon>attach_file</mat-icon> {{ 'budgets.actions.add_images' | transloco }}
-                </button>
-            </div>
-
-            <div class="image-previews-grid">
-                <!-- Imágenes ya subidas a Storage (si se edita) -->
-                @for (url of existingImages(); track $index) {
-                <div class="image-preview-card">
-                    <img [src]="url" alt="Budget image" />
-                    <button type="button" mat-icon-button color="warn" class="remove-img-btn"
-                        (click)="removeExistingImage($index)">
-                        <mat-icon>cancel</mat-icon>
-                    </button>
-                </div>
-                }
-
-                <!-- Previsualización de imágenes locales a subir -->
-                @for (preview of previewImageUrls(); track $index) {
-                <div class="image-preview-card local-new">
-                    <img [src]="preview" alt="Preview" />
-                    <button type="button" mat-icon-button color="warn" class="remove-img-btn"
-                        (click)="removeNewImage($index)">
-                        <mat-icon>cancel</mat-icon>
-                    </button>
-                </div>
-                }
-            </div>
+        <div class="total-row">
+          <span>{{ 'budgets.vat_amount' | transloco }} ({{ form.controls.vatRate.value }}%):</span>
+          <strong>{{ totals().vatAmount | currency: 'EUR' : 'symbol' : '1.2-2' }}</strong>
         </div>
-
-        <div class="totals-summary-card">
-            <div class="vat-selector-box">
-                <mat-form-field appearance="outline">
-                    <mat-label>{{ 'budgets.vat_rate' | transloco }}</mat-label>
-                    <mat-select formControlName="vatRate">
-                        @for (rate of vatRates; track rate) {
-                        <mat-option [value]="rate">{{ rate }}%</mat-option>
-                        }
-                    </mat-select>
-                </mat-form-field>
-            </div>
-
-            <div class="totals-breakdown">
-                <div class="total-row">
-                    <span>{{ 'budgets.subtotal' | transloco }} (Sin IVA):</span>
-                    <strong>{{ subtotal() | currency:'EUR':'symbol':'1.2-2' }}</strong>
-                </div>
-                <div class="total-row">
-                    <span>{{ 'budgets.vat_amount' | transloco }} ({{ form.get('vatRate')?.value }}%):</span>
-                    <strong>{{ vatAmount() | currency:'EUR':'symbol':'1.2-2' }}</strong>
-                </div>
-                <div class="total-row grand-total">
-                    <span>{{ 'budgets.total' | transloco }} (Con IVA):</span>
-                    <strong>{{ total() | currency:'EUR':'symbol':'1.2-2' }}</strong>
-                </div>
-            </div>
+        <div class="total-row grand-total">
+          <span>{{ 'budgets.total_with_vat' | transloco }}:</span>
+          <strong>{{ totals().total | currency: 'EUR' : 'symbol' : '1.2-2' }}</strong>
         </div>
-
-    </form>
+      </div>
+    </div>
+  </form>
 </mat-dialog-content>
 
-<mat-dialog-actions align="end" class="dialog-actions">
-    <button mat-button type="button" (click)="onCancel()" [disabled]="isSaving()">
-        {{ 'generic.cancel' | transloco }}
-    </button>
-
-    <button mat-flat-button color="primary" type="submit" form="budgetForm" [disabled]="form.invalid || isSaving()">
-
-        @if (isSaving()) {
-        <div class="btn-spinner-content">
-            <mat-spinner diameter="18"></mat-spinner>
-            <span>{{ 'generic.saving' | transloco }}...</span>
-        </div>
-        } @else {
-        <span>{{ (isEditing ? 'generic.save' : 'budgets.actions.create') | transloco }}</span>
-        }
-    </button>
+<mat-dialog-actions class="dialog-actions">
+  <button mat-button type="button" class="preview-btn" (click)="previewPdf()" [disabled]="isSaving()">
+    <mat-icon>visibility</mat-icon>
+    {{ 'versions.preview' | transloco }}
+  </button>
+  <span class="spacer"></span>
+  <button mat-button type="button" (click)="onCancel()" [disabled]="isSaving()">
+    {{ 'generic.cancel' | transloco }}
+  </button>
+  <button mat-flat-button color="primary" type="submit" form="budgetForm" [disabled]="isSaving()">
+    @if (isSaving()) {
+    <span class="btn-spinner-content">
+      <mat-spinner diameter="18"></mat-spinner>
+      <span>{{ 'generic.saving' | transloco }}...</span>
+    </span>
+    } @else {
+    <span>{{ (isEditing ? 'generic.save' : 'budgets.actions.create') | transloco }}</span>
+    }
+  </button>
 </mat-dialog-actions>

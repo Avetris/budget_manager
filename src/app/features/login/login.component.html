@@ -14,26 +14,34 @@
     <form [formGroup]="form" (ngSubmit)="submit()" class="login-form">
       <mat-form-field appearance="outline" class="form-field">
         <mat-label>{{ 'login.user' | transloco }}</mat-label>
-        <input type="text" matInput [placeholder]="'login.user' | transloco" formControlName="user">
+        <input type="email" matInput autocomplete="username" [placeholder]="'login.user' | transloco" formControlName="user">
         <mat-icon matSuffix class="input-icon">person</mat-icon>
       </mat-form-field>
 
       <mat-form-field appearance="outline" class="form-field">
         <mat-label>{{ 'login.password' | transloco }}</mat-label>
-        <input type="password" matInput [placeholder]="'login.password' | transloco" formControlName="password">
-        <mat-icon matSuffix class="input-icon">lock</mat-icon>
+        <input [type]="hidePassword() ? 'password' : 'text'" matInput autocomplete="current-password"
+          [placeholder]="'login.password' | transloco" formControlName="password">
+        <button mat-icon-button matSuffix type="button" (click)="hidePassword.set(!hidePassword())"
+          [attr.aria-label]="'login.toggle_password' | transloco">
+          <mat-icon class="input-icon">{{ hidePassword() ? 'visibility' : 'visibility_off' }}</mat-icon>
+        </button>
       </mat-form-field>
 
-      @if (error) {
+      @if (error()) {
       <div class="error-banner">
         <mat-icon class="error-icon">error_outline</mat-icon>
-        <span>{{ error | transloco }}</span>
+        <span>{{ error() | transloco }}</span>
       </div>
       }
 
-      <button type="submit" mat-raised-button color="primary" class="login-submit-btn">
-        <span>Login</span>
-        <mat-icon class="btn-arrow-icon">arrow_forward</mat-icon>
+      <button type="submit" mat-raised-button color="primary" class="login-submit-btn" [disabled]="submitting()">
+        @if (submitting()) {
+        <mat-spinner diameter="20"></mat-spinner>
+        } @else {
+        <span class="submit-content">{{ 'login.submit' | transloco }}
+          <mat-icon class="btn-arrow-icon">arrow_forward</mat-icon></span>
+        }
       </button>
     </form>
   </div>

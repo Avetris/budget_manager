@@ -13,7 +13,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { LoadingService } from '@core/services/loading.service';
+import { confirmDialog } from '@shared/dialog/confirm';
 
 @Component({
   selector: 'app-tasks-component',
@@ -35,7 +35,6 @@ import { LoadingService } from '@core/services/loading.service';
 export class TasksComponent {
   readonly dialog = inject(MatDialog);
   readonly taskService = inject(TaskService);
-  readonly loadingService = inject(LoadingService)
   companyService = inject(CompanyService)
 
   displayedColumns: string[] = ['title', 'description', 'price', 'actions'];
@@ -50,7 +49,7 @@ export class TasksComponent {
 
     return tasks.filter(t =>
       t.title.toLowerCase().includes(term) ||
-      t.description.toLowerCase().includes(term)
+      (t.description ?? '').toLowerCase().includes(term)
     );
   });
 
@@ -64,6 +63,17 @@ export class TasksComponent {
       width: '520px',
       disableClose: true
     });
+  }
+
+  async deleteTask(task: Task): Promise<void> {
+    const ok = await confirmDialog(this.dialog, {
+      title: 'tasks.delete_title',
+      message: 'tasks.delete_message',
+      params: { name: task.title },
+      confirm: 'generic.delete',
+      danger: true,
+    });
+    if (ok) this.taskService.remove(task.id);
   }
 
   openEditTaskModal(task: Task): void {

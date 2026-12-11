@@ -1,33 +1,57 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { Budget, BudgetGroup, BudgetTask } from '../../../../core/models/budget.model';
 import { TranslocoModule } from '@jsverse/transloco';
 import { MatIconModule } from '@angular/material/icon';
 import { MatCheckboxModule } from '@angular/material/checkbox';
-import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { CommonModule, CurrencyPipe } from '@angular/common';
+import {
+  AbstractControl,
+  FormArray,
+  FormBuilder,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidationErrors,
+  Validators,
+} from '@angular/forms';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
+import { TextFieldModule } from '@angular/cdk/text-field';
 import { MatButtonModule } from '@angular/material/button';
 import { MatExpansionModule } from '@angular/material/expansion';
-import { ClientService } from '@core/services/client.service';
-import { TaskService } from '@core/services/task.service';
-import { TaskUnit } from '@core/models/task.model';
-import { BudgetService } from '../../../../core/services/budget.service';
-import { BudgetStorageService } from '@core/services/budget-storage.service';
-import { CompanyService } from '@core/services/company.service';
-import { Client } from '@core/models/client.model';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatTooltip, MatTooltipModule } from '@angular/material/tooltip';
+import { MatTooltipModule } from '@angular/material/tooltip';
+
+import { Budget, BudgetContent, BudgetGroup, BudgetTask } from '@core/models/budget.model';
+import { Client } from '@core/models/client.model';
+import { TASK_UNITS, TaskUnit } from '@core/models/task.model';
+import { ClientService } from '@core/services/client.service';
+import { TaskService } from '@core/services/task.service';
+import { BudgetService } from '@core/services/budget.service';
+import { BudgetStorageService } from '@core/services/budget-storage.service';
+import { CompanyService } from '@core/services/company.service';
+import { GeneratorService } from '@core/services/generator.service';
+import { NetworkService } from '@core/services/network.service';
+import { NotifyService } from '@core/services/notify.service';
+import { roundMoney } from '@core/services/firestore-utils';
+
+export interface BudgetDialogData {
+  budget: Budget;
+  /** Opens a copy of `budget` as a new draft. */
+  duplicate?: boolean;
+}
+
+type TaskForm = FormGroup;
 
 @Component({
   selector: 'app-budget-dialog',
   imports: [
-    CommonModule,
     CurrencyPipe,
+    NgTemplateOutlet,
     ReactiveFormsModule,
+    TextFieldModule,
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
@@ -39,7 +63,7 @@ import { MatTooltip, MatTooltipModule } from '@angular/material/tooltip';
     MatProgressBarModule,
     MatProgressSpinnerModule,
     MatTooltipModule,
-    TranslocoModule
+    TranslocoModule,
   ],
   templateUrl: './budget-dialog.component.html',
   styleUrl: './budget-dialog.component.scss',
@@ -52,11 +76,18 @@ export class BudgetDialogComponent implements OnInit {
   readonly taskService = inject(TaskService);
   readonly budgetService = inject(BudgetService);
   readonly companyService = inject(CompanyService);
-  readonly storageService = inject(BudgetStorageService)
-  readonly data = inject<Budget | null>(MAT_DIALOG_DATA, { optional: true });
+  readonly storageService = inject(BudgetStorageService);
+  readonly generator = inject(GeneratorService);
+  readonly network = inject(NetworkService);
+  readonly notify = inject(NotifyService);
+  readonly data = inject<BudgetDialogData | null>(MAT_DIALOG_DATA, { optional: true });
 
-  isEditing = false;
-  vatRates = [21, 10, 4, 0];
+  readonly units = TASK_UNITS;
+  readonly vatRates = [21, 10, 4, 0];
+
+  /** The budget being edited (null when creating or duplicating). */
+  readonly editing: Budget | null = this.data && !this.data.duplicate ? this.data.budget : null;
+  readonly isEditing = !!this.editing;
 
   isSaving = signal<boolean>(false);
 
@@ -64,94 +95,93 @@ export class BudgetDialogComponent implements OnInit {
   previewImageUrls = signal<string[]>([]);
   existingImages = signal<string[]>([]);
 
-  subtotal = signal<number>(0);
-  vatAmount = signal<number>(0);
-  total = signal<number>(0);
-
   form = this.fb.group({
-    number: [`PRES-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`, [Validators.required]],
+    number: [this.budgetService.nextNumber(), [Validators.required, (c: AbstractControl) => this.uniqueNumber(c)]],
     client: [null as Client | null, [Validators.required]],
     date: [new Date().toISOString().substring(0, 10), [Validators.required]],
     vatRate: [21, [Validators.required]],
-    ungroupedTasks: this.fb.array<FormGroup>([]),
-    groups: this.fb.array<FormGroup>([])
+    ungroupedTasks: this.fb.array<TaskForm>([]),
+    groups: this.fb.array<FormGroup>([]),
   });
 
-  public clientComparisonFunction = function (option: Client, value: Client): boolean {
-    return option.id === value.id;
-  }
+  private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
 
-  get ungroupedTasks(): FormArray<FormGroup> {
-    return this.form.get('ungroupedTasks') as FormArray<FormGroup>;
+  readonly totals = computed(() => {
+    this.formValue();
+    const lineTotal = (c: AbstractControl) =>
+      (Number(c.get('price')?.value) || 0) * (Number(c.get('count')?.value) || 0);
+    let subtotal = this.ungroupedTasks.controls.reduce((acc, c) => acc + lineTotal(c), 0);
+    for (const g of this.groups.controls) {
+      subtotal += (g.get('tasks') as FormArray).controls.reduce((acc, c) => acc + lineTotal(c), 0);
+    }
+    subtotal = roundMoney(subtotal);
+    const vatAmount = roundMoney(subtotal * ((Number(this.form.controls.vatRate.value) || 0) / 100));
+    return { subtotal, vatAmount, total: roundMoney(subtotal + vatAmount) };
+  });
+
+  readonly clientComparisonFunction = (option: Client | null, value: Client | null): boolean =>
+    !!option && !!value && option.id === value.id;
+
+  get ungroupedTasks(): FormArray<TaskForm> {
+    return this.form.controls.ungroupedTasks;
   }
 
   get groups(): FormArray<FormGroup> {
-    return this.form.get('groups') as FormArray<FormGroup>;
+    return this.form.controls.groups;
   }
 
-  ngOnInit() {
-    if (this.data) {
-      this.isEditing = true;
+  ngOnInit(): void {
+    const source = this.data?.budget;
+    if (!source) return;
 
-      if (this.data.images) {
-        this.existingImages.set(this.data.images);
-      }
-
-      this.form.patchValue({
-        number: this.data.number,
-        client: this.data.client,
-        date: this.data.date,
-        vatRate: this.data.vatRate,
-      });
-
-      this.data.ungroupedTasks.forEach((task) => {
-        this.ungroupedTasks.push(this.buildTaskFormGroup(task));
-      })
-
-      this.data.groups.forEach((group) => {
-        this.addGroup(group)
-      })
-    }
-
-    // Recalcular totales cada vez que cambien los valores del formulario
-    this.form.valueChanges.subscribe(() => this.calculateTotals());
+    this.existingImages.set([...(source.images ?? [])]);
+    this.form.patchValue({
+      number: this.data?.duplicate ? this.budgetService.nextNumber() : source.number,
+      client: source.client,
+      date: this.data?.duplicate ? new Date().toISOString().substring(0, 10) : source.date,
+      vatRate: source.vatRate,
+    });
+    source.ungroupedTasks.forEach(task => this.ungroupedTasks.push(this.buildTaskFormGroup(task)));
+    source.groups.forEach(group => this.addGroup(group));
   }
 
+  private uniqueNumber(control: AbstractControl): ValidationErrors | null {
+    const value = String(control.value ?? '');
+    return value && this.budgetService.isNumberTaken(value, this.editing?.id) ? { taken: true } : null;
+  }
+
+  // ---- Images ----
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (!input.files?.length) return;
-
     const files = Array.from(input.files);
     this.selectedFiles.push(...files);
-
-    // Generar previews locales DataURL
-    files.forEach(file => {
-      const reader = new FileReader();
-      reader.onload = (e: any) => {
-        this.previewImageUrls.update(urls => [...urls, e.target.result]);
-      };
-      reader.readAsDataURL(file);
-    });
+    this.previewImageUrls.update(urls => [...urls, ...files.map(f => URL.createObjectURL(f))]);
+    input.value = '';
   }
 
   removeNewImage(index: number): void {
     this.selectedFiles.splice(index, 1);
-    this.previewImageUrls.update(urls => urls.filter((_, i) => i !== index));
+    this.previewImageUrls.update(urls => {
+      URL.revokeObjectURL(urls[index]);
+      return urls.filter((_, i) => i !== index);
+    });
   }
 
   removeExistingImage(index: number): void {
     this.existingImages.update(urls => urls.filter((_, i) => i !== index));
   }
 
-  buildTaskFormGroup(task?: Partial<BudgetTask>): FormGroup {
+  // ---- Tasks ----
+  buildTaskFormGroup(task?: Partial<BudgetTask>): TaskForm {
     return this.fb.group({
       taskId: [task?.taskId || ''],
       title: [task?.title || '', [Validators.required]],
       description: [task?.description || ''],
       price: [task?.price ?? 0, [Validators.required, Validators.min(0)]],
-      unit: [task?.unit || 'ud', [Validators.required]],
-      count: [task?.count ?? 1, [Validators.required, Validators.min(1)]],
-      saveToCatalog: [false] // Checkbox para decidir si guardar como plantilla
+      unit: [(task?.unit || 'ud') as TaskUnit, [Validators.required]],
+      count: [task?.count ?? 1, [Validators.required, Validators.min(0)]],
+      saveToCatalog: [false],
     });
   }
 
@@ -159,45 +189,51 @@ export class BudgetDialogComponent implements OnInit {
     this.ungroupedTasks.push(this.buildTaskFormGroup());
   }
 
-  removeUngroupedTask(index: number): void {
-    this.ungroupedTasks.removeAt(index);
-  }
-
-  // Al seleccionar una tarea del catálogo global
-  onSelectTaskFromCatalog(taskGroup: FormGroup, selectedTaskId: string): void {
-    const catalogTask = this.taskService.tasks().find(t => t.id === selectedTaskId);
-    if (catalogTask) {
-      taskGroup.patchValue({
-        taskId: catalogTask.id,
-        title: catalogTask.title,
-        description: catalogTask.description,
-        price: catalogTask.price,
-        unit: catalogTask.unit || 'ud'
-      });
+  onSelectTaskFromCatalog(taskGroup: TaskForm, selectedTaskId: string): void {
+    const catalogTask = this.taskService.getById(selectedTaskId);
+    if (!catalogTask) {
+      taskGroup.patchValue({ taskId: '' });
+      return;
     }
+    taskGroup.patchValue({
+      taskId: catalogTask.id,
+      title: catalogTask.title,
+      description: catalogTask.description,
+      price: catalogTask.price,
+      unit: catalogTask.unit || 'ud',
+    });
   }
 
-  refreshClient(event: MouseEvent) {
+  removeTask(list: FormArray<TaskForm>, index: number): void {
+    list.removeAt(index);
+  }
+
+  moveTask(list: FormArray<TaskForm>, index: number, delta: number): void {
+    const target = index + delta;
+    if (target < 0 || target >= list.length) return;
+    const control = list.at(index);
+    list.removeAt(index);
+    list.insert(target, control);
+  }
+
+  /** Replaces the client copy stored in the budget with the current catalog data. */
+  refreshClient(event: MouseEvent): void {
     event.stopPropagation();
-    const client = this.clientService.clients().find(c => c.id == this.data!.client.id)
-    if (client) {
-      this.form.patchValue({
-        client: client,
-      });
+    const current = this.form.controls.client.value;
+    const fresh = this.clientService.getById(current?.id);
+    if (fresh) {
+      this.form.patchValue({ client: fresh });
+      this.notify.info('budgets.client_refreshed');
     }
   }
 
-  // --- MÉTODOS PARA GRUPOS ---
+  // ---- Groups ----
   addGroup(group?: BudgetGroup): void {
     const groupForm = this.fb.group({
       name: [group?.name || '', [Validators.required]],
-      tasks: this.fb.array<FormGroup>([])
+      tasks: this.fb.array<TaskForm>([]),
     });
-
-    const taskForm = (groupForm.get('tasks')! as FormArray<FormGroup>)
-    group?.tasks.forEach(task => {
-      taskForm.push(this.buildTaskFormGroup(task));
-    })
+    group?.tasks.forEach(task => (groupForm.controls.tasks as FormArray<TaskForm>).push(this.buildTaskFormGroup(task)));
     this.groups.push(groupForm);
   }
 
@@ -205,166 +241,114 @@ export class BudgetDialogComponent implements OnInit {
     this.groups.removeAt(groupIndex);
   }
 
-  getGroupTasks(groupIndex: number): FormArray<FormGroup> {
-    return this.groups.at(groupIndex).get('tasks') as FormArray<FormGroup>;
+  getGroupTasks(groupIndex: number): FormArray<TaskForm> {
+    return this.groups.at(groupIndex).get('tasks') as FormArray<TaskForm>;
   }
 
   addTaskToGroup(groupIndex: number): void {
     this.getGroupTasks(groupIndex).push(this.buildTaskFormGroup());
   }
 
-  removeTaskFromGroup(groupIndex: number, taskIndex: number): void {
-    this.getGroupTasks(groupIndex).removeAt(taskIndex);
+  // ---- Save ----
+  private toTask(t: Record<string, unknown>): BudgetTask {
+    return {
+      taskId: (t['taskId'] as string) || undefined,
+      title: String(t['title'] ?? '').trim(),
+      description: String(t['description'] ?? '').trim(),
+      price: roundMoney(Number(t['price']) || 0),
+      unit: t['unit'] as TaskUnit,
+      count: Number(t['count']) || 0,
+    };
   }
 
-  calculateTotals(): void {
-    let rawSubtotal = 0;
+  private buildContent(images: string[]): BudgetContent {
+    const raw = this.form.getRawValue();
+    return {
+      number: raw.number.trim(),
+      client: raw.client!,
+      date: raw.date,
+      vatRate: Number(raw.vatRate),
+      images,
+      ungroupedTasks: raw.ungroupedTasks.map(t => this.toTask(t)),
+      groups: raw.groups.map(g => ({
+        name: String(g['name']).trim(),
+        tasks: (g['tasks'] as Record<string, unknown>[]).map(t => this.toTask(t)),
+      })),
+      ...this.totals(),
+    };
+  }
 
-    // Sumar tareas sueltas
-    this.ungroupedTasks.controls.forEach(control => {
-      const p = Number(control.get('price')?.value) || 0;
-      const c = Number(control.get('count')?.value) || 0;
-      rawSubtotal += p * c;
-    });
-
-    // Sumar tareas dentro de grupos
-    this.groups.controls.forEach(groupControl => {
-      const tasksArray = groupControl.get('tasks') as FormArray<FormGroup>;
-      tasksArray.controls.forEach(control => {
-        const p = Number(control.get('price')?.value) || 0;
-        const c = Number(control.get('count')?.value) || 0;
-        rawSubtotal += p * c;
-      });
-    });
-
-    const currentVatRate = Number(this.form.get('vatRate')?.value) || 0;
-    const computedVat = rawSubtotal * (currentVatRate / 100);
-
-    this.subtotal.set(rawSubtotal);
-    this.vatAmount.set(computedVat);
-    this.total.set(rawSubtotal + computedVat);
+  /** Preview of the current (unsaved) form. Local images are not included until uploaded. */
+  async previewPdf(): Promise<void> {
+    const company = this.companyService.activeCompany();
+    if (!company || this.form.controls.client.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+    const target = this.generator.openPreviewWindow();
+    try {
+      await this.generator.generate({ budget: this.buildContent(this.existingImages()), company }, { kind: 'open', target });
+    } catch (error) {
+      this.notify.error('errors.pdf', error);
+    }
   }
 
   async onSave(): Promise<void> {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.notify.error('errors.form_invalid');
+      return;
+    }
+    const companyId = this.companyService.activeCompany()?.id;
+    if (!companyId) return;
+
+    if (this.selectedFiles.length > 0 && !this.network.online()) {
+      this.notify.error('errors.images_offline');
       return;
     }
 
-    this.calculateTotals()
-
-    const activeCompanyName = this.companyService.activeCompany()?.name || this.companyService.activeCompany()?.id;
-    if (!activeCompanyName) return;
-
+    this.isSaving.set(true);
     try {
-      this.isSaving.set(true);
+      this.saveNewCatalogTasks();
 
-      await this.processCatalogNewTasks();
+      const budgetId = this.editing?.id ?? this.budgetService.newId();
 
-      const rawForm = this.form.getRawValue();
-      const budgetNumber = this.data?.number || this.data?.id || crypto.randomUUID();
+      const removed = (this.editing?.images ?? []).filter(url => !this.existingImages().includes(url));
+      if (removed.length > 0) this.storageService.trackDeletedImages(removed, companyId, budgetId);
 
-      const originalImages = this.data?.images || [];
-      const currentExistingImages = this.existingImages();
+      const uploaded =
+        this.selectedFiles.length > 0
+          ? await this.storageService.uploadBudgetImages(companyId, budgetId, this.selectedFiles)
+          : [];
 
-      const removedImages = originalImages.filter(url => !currentExistingImages.includes(url));
+      const content = this.buildContent([...this.existingImages(), ...uploaded]);
+      if (this.editing) this.budgetService.update(this.editing, content);
+      else this.budgetService.create(content, budgetId);
 
-      // 2. Registrar las imágenes borradas en la colección 'deleted_images'
-      if (removedImages.length > 0) {
-        await this.storageService.trackDeletedImages(
-          removedImages,
-          activeCompanyName,
-          budgetNumber
-        );
-      }
-
-      // 3. Subir las imágenes NUEVAS a Cloudinary
-      let uploadedImageUrls: string[] = [];
-      if (this.selectedFiles.length > 0) {
-        uploadedImageUrls = await this.storageService.uploadBudgetImages(
-          activeCompanyName,
-          budgetNumber,
-          this.selectedFiles
-        );
-      }
-
-      const finalImages = [...this.existingImages(), ...uploadedImageUrls];
-
-      const ungroupedTasks: BudgetTask[] = rawForm.ungroupedTasks.map(t => ({
-        taskId: t['taskId'] || undefined,
-        title: t['title'],
-        description: t['description'],
-        price: Number(t['price']),
-        unit: t['unit'] as TaskUnit,
-        count: Number(t['count'])
-      }));
-
-      const groups: BudgetGroup[] = rawForm.groups.map(g => ({
-        name: g['name'],
-        tasks: (g['tasks'] as any[]).map(t => ({
-          taskId: t.taskId || undefined,
-          title: t.title,
-          description: t.description,
-          price: Number(t.price),
-          unit: t.unit as TaskUnit,
-          count: Number(t.count)
-        }))
-      }));
-
-      const resultBudget = {
-        id: this.data?.id,
-        companyId: this.data?.companyId,
-        number: rawForm.number,
-        client: rawForm.client!,
-        date: rawForm.date,
-        vatRate: Number(rawForm.vatRate),
-        images: finalImages,
-        ungroupedTasks,
-        groups,
-        subtotal: this.subtotal(),
-        vatAmount: this.vatAmount(),
-        total: this.total(),
-        status: this.data?.status || 'draft'
-      };
-
-
-      if (this.isEditing && this.data?.id) {
-        await this.budgetService.updateBudget(resultBudget);
-      } else {
-        await this.budgetService.createBudget(resultBudget);
-      }
+      this.previewImageUrls().forEach(url => URL.revokeObjectURL(url));
+      this.dialogRef.close(true);
     } catch (error) {
-      console.error('Error savinf bugdet:', error);
+      this.notify.error('errors.save', error);
     } finally {
-      this.isSaving.set(false)
+      this.isSaving.set(false);
     }
-
-    this.dialogRef.close(true);
   }
 
-  private async processCatalogNewTasks(): Promise<void> {
-    // Busca tareas marcadas con saveToCatalog === true y las guarda mediante TaskService
-    const checkAndSave = async (taskGroup: FormGroup) => {
-      const val = taskGroup.value;
-      if (val.saveToCatalog && !val.taskId) {
-        const createdTask = await this.taskService.createTask({
-          title: val.title,
-          description: val.description,
-          price: val.price,
-          unit: val.unit
+  private saveNewCatalogTasks(): void {
+    const all = [
+      ...this.ungroupedTasks.controls,
+      ...this.groups.controls.flatMap(g => (g.get('tasks') as FormArray<TaskForm>).controls),
+    ];
+    for (const control of all) {
+      const val = control.getRawValue();
+      if (val['saveToCatalog'] && !val['taskId']) {
+        const created = this.taskService.save({
+          title: String(val['title']).trim(),
+          description: String(val['description'] ?? '').trim(),
+          price: Number(val['price']) || 0,
+          unit: val['unit'] as TaskUnit,
         });
-        taskGroup.patchValue({ taskId: createdTask.id });
-      }
-    };
-
-    for (const control of this.ungroupedTasks.controls) {
-      await checkAndSave(control);
-    }
-
-    for (const groupControl of this.groups.controls) {
-      const tasksArray = groupControl.get('tasks') as FormArray<FormGroup>;
-      for (const control of tasksArray.controls) {
-        await checkAndSave(control);
+        control.patchValue({ taskId: created.id, saveToCatalog: false });
       }
     }
   }

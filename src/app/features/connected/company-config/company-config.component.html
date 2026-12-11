@@ -1,7 +1,7 @@
 <div class="config-container">
     <div class="page-header">
         <div class="header-title">
-            <button mat-icon-button routerLink="/" aria-label="Volver">
+            <button mat-icon-button routerLink="/" [attr.aria-label]="'generic.back' | transloco">
                 <mat-icon>arrow_back</mat-icon>
             </button>
             <div>
@@ -10,8 +10,8 @@
             </div>
         </div>
         <div class="header-actions">
-            <button mat-button routerLink="/">Cancelar</button>
-            <button mat-raised-button color="primary" [disabled]="form.invalid || isSaving()" (click)="onSave()">
+            <button mat-button routerLink="/">{{ 'generic.cancel' | transloco }}</button>
+            <button mat-raised-button color="primary" [disabled]="form.invalid || form.pristine || isSaving()" (click)="onSave()">
                 @if (isSaving()) {
                 <mat-icon><mat-spinner diameter="18"></mat-spinner></mat-icon>
                 } @else {
@@ -33,9 +33,39 @@
             <mat-card-content class="grid-layout">
                 <mat-form-field appearance="outline" class="col-span-2">
                     <mat-label>{{ 'company_config.info.name' | transloco}}</mat-label>
-                    <input matInput formControlName="name" [placeholder]="'company_config.info.nif' | transloco" />
+                    <input matInput formControlName="name" [placeholder]="'company_config.info.name_placeholder' | transloco" />
                     <mat-icon matSuffix>store</mat-icon>
                 </mat-form-field>
+
+                <div class="col-span-2 logo-row">
+                    <div class="logo-preview">
+                        @if (form.controls.icon.value) {
+                        <img [src]="form.controls.icon.value" alt="" />
+                        } @else {
+                        <mat-icon>image</mat-icon>
+                        }
+                    </div>
+                    <div class="logo-text">
+                        <strong>{{ 'company_config.info.logo' | transloco }}</strong>
+                        <span>{{ 'company_config.info.logo_hint' | transloco }}</span>
+                    </div>
+                    <input type="file" #logoInput accept="image/*" hidden (change)="onLogoSelected($event)" />
+                    <button mat-stroked-button type="button" (click)="logoInput.click()"
+                        [disabled]="uploadingLogo() || !network.online()">
+                        @if (uploadingLogo()) {
+                        <mat-spinner diameter="18"></mat-spinner>
+                        } @else {
+                        <mat-icon>upload</mat-icon>
+                        }
+                        {{ 'company_config.info.logo_upload' | transloco }}
+                    </button>
+                    @if (form.controls.icon.value) {
+                    <button mat-icon-button type="button" (click)="form.patchValue({ icon: '' }); form.markAsDirty()"
+                        [attr.aria-label]="'generic.delete' | transloco">
+                        <mat-icon>delete_outline</mat-icon>
+                    </button>
+                    }
+                </div>
 
                 <mat-form-field appearance="outline">
                     <mat-label>{{ 'company_config.info.nif' | transloco}}</mat-label>
@@ -91,7 +121,7 @@
                                 [placeholder]="'company_config.header.line_placeholder' | transloco" />
                         </mat-form-field>
                         <button mat-icon-button color="warn" type="button" (click)="removeHeaderLine($index)"
-                            aria-label="Eliminar línea">
+                            [attr.aria-label]="'generic.delete' | transloco">
                             <mat-icon>delete_outline</mat-icon>
                         </button>
                     </div>

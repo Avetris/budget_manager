@@ -1,420 +1,336 @@
 import { inject, Injectable } from '@angular/core';
-import { Budget, BudgetTask } from '@core/models/budget.model';
+import { BudgetContent, BudgetTask } from '@core/models/budget.model';
 import { Client } from '@core/models/client.model';
 import { Company } from '@core/models/company.model';
 import { TranslocoService } from '@jsverse/transloco';
+import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 
-import pdfMake from 'pdfmake/build/pdfmake';
-import pdfFonts from 'pdfmake/build/vfs_fonts';
-import { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
+export interface PdfSource {
+  budget: BudgetContent;
+  company: Omit<Company, 'id'>;
+}
 
+export type PdfOutput = { kind: 'open'; target: Window | null } | { kind: 'download' };
 
-pdfMake.addVirtualFileSystem(pdfFonts);
+type PdfMake = typeof import('pdfmake/build/pdfmake');
+
+const IMAGE_MAX_SIDE = 1400;
+const LOGO_MAX_SIDE = 400;
 
 @Injectable({ providedIn: 'root' })
 export class GeneratorService {
+  private readonly transloco = inject(TranslocoService);
+  private pdfMakePromise?: Promise<PdfMake>;
 
-    readonly translocoService = inject(TranslocoService)
+  /**
+   * pdfmake and its fonts are ~2 MB, so they are loaded on first use instead of
+   * being part of the initial bundle. The service worker caches the chunk for offline use.
+   */
+  private loadPdfMake(): Promise<PdfMake> {
+    this.pdfMakePromise ??= Promise.all([
+      import('pdfmake/build/pdfmake'),
+      import('pdfmake/build/vfs_fonts'),
+    ]).then(([pdfMakeModule, fontsModule]) => {
+      const pdfMake = ((pdfMakeModule as { default?: PdfMake }).default ?? pdfMakeModule) as PdfMake;
+      const vfs = (fontsModule as { default?: unknown }).default ?? fontsModule;
+      pdfMake.addVirtualFileSystem(vfs as Parameters<PdfMake['addVirtualFileSystem']>[0]);
+      return pdfMake;
+    });
+    return this.pdfMakePromise;
+  }
 
-    async generateBudgetPdf(budget: Budget, company: Company): Promise<void> {
-        const iconBase64 = await this.getBase64ImageFromUrl(company.icon)
-        const images = budget.images ? await this.getImages(budget.images) : []
-
-        console.log(this.translocoService.translate("pdf.num_budget"))
-        const docDefinition: TDocumentDefinitions = {
-            pageSize: 'A4',
-            pageMargins: [30, 20, 30, 40],
-
-            defaultStyle: {
-                font: 'Roboto',
-                fontSize: 9,
-                color: '#1e293b',
-                lineHeight: 1.3
-            },
-
-
-            footer: (currentPage: number, pageCount: number): Content => {
-                return {
-                    margin: [40, 10, 40, 0] as [number, number, number, number],
-                    columns: [
-                        {
-                            text: `${company.name} — ${this.translocoService.translate("pdf.num_budget")} ${budget.number}`,
-                            fontSize: 8,
-                            color: '#64748b',
-                            alignment: 'left'
-                        },
-                        {
-                            text: `${this.translocoService.translate("pdf.page", { currentPage: currentPage, pageCount: pageCount })}`,
-                            fontSize: 8,
-                            color: '#64748b',
-                            alignment: 'right'
-                        }
-                    ]
-                };
-            },
-
-            styles: {
-                headerTitle: { fontSize: 11, bold: true },
-                sectionTitle: { fontSize: 10, bold: true, margin: [0, 0, 0, 14] },
-                tableHeader: { bold: true, alignment: 'center', fillColor: '#f8fafc' },
-                rightAlign: { alignment: 'right' },
-                centerAlign: { alignment: 'center' }
-            },
-
-            content: [
-                this.buildHeader(company, iconBase64),
-                this.buildClientAndBudgetInfo(budget, budget.client),
-                this.buildTasksTable(budget),
-                this.buildTotalsTable(budget),
-
-                ...(company.conditions ? [
-                    { text: '', pageBreak: 'before' as const },
-                    this.buildConditionsSection(company.conditions)
-                ] : []),
-
-                ...(company.garanty ? [
-                    { text: '', pageBreak: 'before' as const },
-                    this.buildWarrantySection(company.garanty)
-                ] : []),
-
-                ...(images.length > 0 ? [
-                    { text: '', pageBreak: 'before' as const },
-                    this.buildImagesGridSection(images)
-                ] : [])
-            ]
-        };
-
-        pdfMake.createPdf(docDefinition).open();
-        //pdfMake.createPdf(docDefinition).download(`${budget.number}.pdf`);
+  /** Call from the click handler, before any await, so the popup is not blocked. */
+  openPreviewWindow(): Window | null {
+    const win = window.open('', '_blank');
+    if (win) {
+      win.document.title = this.t('pdf.generating');
+      win.document.body.innerHTML = `<p style="font-family:sans-serif;padding:24px">${this.t('pdf.generating')}</p>`;
     }
+    return win;
+  }
 
-    private buildHeader(company: Company, logoBase64: string): Content {
-        const activitiesList: Content[] = (company.header || []).map(activity => ({
-            text: activity.toUpperCase(),
-            fontSize: 7,
-            bold: true,
-            alignment: 'center',
-            margin: [0, 1, 0, 1] as [number, number, number, number]
-        }));
+  async generate(source: PdfSource, output: PdfOutput, fileName?: string): Promise<void> {
+    try {
+      const [pdfMake, docDefinition] = await Promise.all([this.loadPdfMake(), this.buildDocument(source)]);
+      const blob = await pdfMake.createPdf(docDefinition).getBlob();
+      const url = URL.createObjectURL(blob);
+      const name = `${fileName ?? source.budget.number}.pdf`;
 
-        const leftStack: Content[] = [];
-        if (logoBase64) {
-            leftStack.push({
-                image: logoBase64,
-                width: 70,
-                margin: [0, 0, 0, 6] as [number, number, number, number]
-            });
-        }
-        leftStack.push(
-            { text: company.name, style: 'headerTitle' },
-            { text: `${this.translocoService.translate("pdf.nif")}: ${company.nif || '-'}` },
-            { text: company.street || '' },
-            { text: company.city || '' },
-            { text: company.phone ? `${this.translocoService.translate("pdf.phone")}: ${company.phone}` : '' }
-        );
-        let rightColumn: Content = { text: '' };
-        if (activitiesList.length > 0) {
-            const cellContent: TableCell = {
-                stack: activitiesList,
-                margin: [6, 6, 6, 6] as [number, number, number, number]
-            };
-
-            rightColumn = {
-                table: {
-                    widths: ['*'],
-                    body: [[cellContent]]
-                },
-                layout: {
-                    hLineWidth: () => 0.5,
-                    vLineWidth: () => 0.5,
-                    hLineColor: () => '#cbd5e1',
-                    vLineColor: () => '#cbd5e1'
-                }
-            };
-        }
-        return {
-            margin: [0, 0, 0, 20] as [number, number, number, number],
-            columns: [
-                {
-                    width: '60%',
-                    stack: leftStack
-                },
-                {
-                    width: '40%',
-                    margin: [10, 0, 0, 0] as [number, number, number, number],
-                    stack: [rightColumn]
-                }
-            ]
-        };
+      if (output.kind === 'open' && output.target && !output.target.closed) {
+        output.target.location.href = url;
+      } else {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        a.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      if (output.kind === 'open') output.target?.close();
+      throw error;
     }
+  }
 
-    private buildClientAndBudgetInfo(budget: Budget, client: Client): Content {
-        var clientStacks: Content[] = [
-            { text: client.name, bold: true },
-            { text: `${client.nif ? (this.translocoService.translate(`pdf.${client.isCompany ? 'nif' : 'dni'}`) + " " + client.nif) : ''}`, bold: true },
-        ]
-        if (client.address) {
-            clientStacks.push({ text: client.address || '' })
-        }
-        if (client.address) {
-            clientStacks.push({ text: `${this.translocoService.translate("pdf.phone")}: ${client.phone || ''} ` })
-        }
-        if (client.address) {
-            clientStacks.push({ text: `${this.translocoService.translate("pdf.email")}: ${client.email || ''} `, color: '#475569' });
-        }
-        return {
-            margin: [0, 0, 0, 20] as [number, number, number, number],
-            table: {
-                widths: ['50%', '50%'],
-                body: [
-                    [
-                        {
-                            stack: [
-                                { text: `Nº PRESUPUESTO: ${budget.number} `, bold: true },
-                                { text: `FECHA: ${new Date(budget.date).toLocaleDateString('es-ES', { year: "numeric", month: "2-digit", day: "2-digit" })} ` }
-                            ],
-                            verticalAlignment: 'bottom'
-                        },
-                        {
-                            stack: clientStacks
-                        }
-                    ]
-                ]
+  private async buildDocument({ budget, company }: PdfSource): Promise<TDocumentDefinitions> {
+    const [logo, images] = await Promise.all([
+      company.icon ? this.loadImage(company.icon, LOGO_MAX_SIDE, 'image/png').catch(() => '') : Promise.resolve(''),
+      Promise.all((budget.images ?? []).map(url => this.loadImage(url, IMAGE_MAX_SIDE, 'image/jpeg').catch(() => ''))),
+    ]);
+    const validImages = images.filter(Boolean);
+
+    return {
+      pageSize: 'A4',
+      pageMargins: [30, 20, 30, 40],
+      info: { title: `${this.t('pdf.num_budget')} ${budget.number}`, author: company.name },
+      defaultStyle: { font: 'Roboto', fontSize: 9, color: '#1e293b', lineHeight: 1.3 },
+      footer: (currentPage: number, pageCount: number): Content => ({
+        margin: [40, 10, 40, 0],
+        columns: [
+          { text: `${company.name} — ${this.t('pdf.num_budget')} ${budget.number}`, fontSize: 8, color: '#64748b' },
+          { text: this.t('pdf.page', { currentPage, pageCount }), fontSize: 8, color: '#64748b', alignment: 'right' },
+        ],
+      }),
+      styles: {
+        headerTitle: { fontSize: 11, bold: true },
+        sectionTitle: { fontSize: 10, bold: true, margin: [0, 0, 0, 14] },
+        tableHeader: { bold: true, alignment: 'center', fillColor: '#f8fafc' },
+        rightAlign: { alignment: 'right' },
+        centerAlign: { alignment: 'center' },
+      },
+      content: [
+        this.buildHeader(company, logo),
+        this.buildClientAndBudgetInfo(budget, budget.client),
+        this.buildTasksTable(budget),
+        this.buildTotalsTable(budget),
+        ...(company.conditions
+          ? [{ text: '', pageBreak: 'before' as const }, this.buildTextSection('pdf.conditions', company.conditions)]
+          : []),
+        ...(company.garanty
+          ? [{ text: '', pageBreak: 'before' as const }, this.buildTextSection('pdf.warranty', company.garanty)]
+          : []),
+        ...(validImages.length > 0
+          ? [{ text: '', pageBreak: 'before' as const }, ...this.buildImagesGridSection(validImages)]
+          : []),
+      ],
+    };
+  }
+
+  private t(key: string, params?: Record<string, unknown>): string {
+    return this.transloco.translate(key, params);
+  }
+
+  private buildHeader(company: Omit<Company, 'id'>, logo: string): Content {
+    const activities: Content[] = (company.header || [])
+      .filter(line => line.trim())
+      .map(activity => ({ text: activity.toUpperCase(), fontSize: 7, bold: true, alignment: 'center', margin: [0, 1, 0, 1] }));
+
+    const left: Content[] = [];
+    if (logo) left.push({ image: logo, fit: [90, 70], margin: [0, 0, 0, 6] });
+    left.push({ text: company.name, style: 'headerTitle' }, { text: `${this.t('pdf.nif')}: ${company.nif || '-'}` });
+    if (company.street) left.push({ text: company.street });
+    if (company.city) left.push({ text: company.city });
+    if (company.phone) left.push({ text: `${this.t('pdf.phone')}: ${company.phone}` });
+    if (company.email) left.push({ text: `${this.t('pdf.email')}: ${company.email}` });
+    if (company.web) left.push({ text: company.web });
+
+    const right: Content =
+      activities.length > 0
+        ? {
+            table: { widths: ['*'], body: [[{ stack: activities, margin: [6, 6, 6, 6] }]] },
+            layout: {
+              hLineWidth: () => 0.5,
+              vLineWidth: () => 0.5,
+              hLineColor: () => '#cbd5e1',
+              vLineColor: () => '#cbd5e1',
             },
-            layout: 'noBorders'
-        };
+          }
+        : { text: '' };
+
+    return {
+      margin: [0, 0, 0, 20],
+      columns: [
+        { width: '60%', stack: left },
+        { width: '40%', margin: [10, 0, 0, 0], stack: [right] },
+      ],
+    };
+  }
+
+  private buildClientAndBudgetInfo(budget: BudgetContent, client: Client): Content {
+    const clientStack: Content[] = [{ text: client.name, bold: true }];
+    if (client.nif) {
+      clientStack.push({ text: `${this.t(client.isCompany ? 'pdf.nif' : 'pdf.dni')}: ${client.nif}`, bold: true });
     }
+    if (client.address) clientStack.push({ text: client.address });
+    if (client.phone) clientStack.push({ text: `${this.t('pdf.phone')}: ${client.phone}` });
+    if (client.email) clientStack.push({ text: `${this.t('pdf.email')}: ${client.email}`, color: '#475569' });
 
-    private buildTasksTable(budget: Budget): Content {
-        const tableBody: TableCell[][] = [
-            [
-                { text: `${this.translocoService.translate("pdf.description")}`, style: 'tableHeader' },
-                { text: `${this.translocoService.translate("pdf.quantity")}`, style: 'tableHeader' },
-                { text: `${this.translocoService.translate("pdf.price")}`, style: 'tableHeader' },
-                { text: `${this.translocoService.translate("pdf.total")}`, style: 'tableHeader' }
-            ]
-        ];
+    const date = new Date(budget.date).toLocaleDateString('es-ES', { year: 'numeric', month: '2-digit', day: '2-digit' });
 
-        budget.groups.forEach(group => {
-            const activeGroupTasks = (group.tasks || []).filter(t => t.count > 0);
-
-            // Solo mostramos el grupo si tiene al menos una tarea con cantidad > 0
-            if (activeGroupTasks.length > 0) {
-                // Fila de encabezado de grupo (ocupa las 4 columnas con colSpan)
-                tableBody.push([
-                    {
-                        text: group.name.toUpperCase(),
-                        bold: true,
-                        fontSize: 9,
-                        fillColor: '#f1f5f9', // Color de fondo gris claro para diferenciar el grupo
-                        colSpan: 4,
-                        margin: [2, 4, 2, 4] as [number, number, number, number]
-                    },
-                    {}, {}, {} // Celdas vacías requeridas por pdfmake al usar colSpan: 4
-                ]);
-
-                activeGroupTasks.forEach(task => {
-                    tableBody.push(this.buildTaskRow(task, true)); // true aplica un sangrado suave
-                });
-                const groupTotal = activeGroupTasks.reduce((acc, item) => acc + (item.price * item.count), 0);
-
-                tableBody.push([
-                    {
-                        text: `${this.translocoService.translate("pdf.subtotal")} ${group.name}: `,
-                        bold: true,
-                        alignment: 'right',
-                        fontSize: 8,
-                        color: '#475569',
-                        colSpan: 3,
-                        margin: [0, 2, 4, 4] as [number, number, number, number]
-                    },
-                    {}, {},
-                    {
-                        text: this.formatCurrency(groupTotal),
-                        bold: true,
-                        alignment: 'right',
-                        fontSize: 8,
-                        color: '#0f172a',
-                        margin: [0, 2, 0, 4] as [number, number, number, number]
-                    }
-                ]);
-            }
-        });
-
-        if (budget.ungroupedTasks && budget.ungroupedTasks.length > 0) {
-            const activeUngrouped = budget.ungroupedTasks.filter(t => t.count > 0);
-            if (activeUngrouped.length > 0) {
-                if (budget.groups && budget.groups.length > 0) {
-                    tableBody.push([
-                        {
-                            text: 'OTRAS TAREAS',
-                            bold: true,
-                            fontSize: 9,
-                            fillColor: '#f8fafc',
-                            colSpan: 4,
-                            margin: [2, 4, 2, 4] as [number, number, number, number]
-                        },
-                        {}, {}, {}
-                    ]);
-                }
-
-                activeUngrouped.forEach(task => {
-                    tableBody.push(this.buildTaskRow(task, false));
-                });
-            }
-        }
-
-        return {
-            margin: [0, 0, 0, 20] as [number, number, number, number],
-            table: {
-                headerRows: 1,
-                widths: ['*', 35, 55, 60],
-                body: tableBody
-            },
-            layout: 'lightHorizontalLines'
-        };
-    }
-
-    private buildTaskRow(task: BudgetTask, isGrouped: boolean = false): TableCell[] {
-        return [
+    return {
+      margin: [0, 0, 0, 20],
+      table: {
+        widths: ['50%', '50%'],
+        body: [
+          [
             {
-                stack: [
-                    { text: task.title, bold: true, decoration: 'underline' },
-                    ...(task.description ? [{ text: task.description, margin: [0, 2, 0, 0] as [number, number, number, number] }] : [])
-                ],
-                margin: [isGrouped ? 10 : 0, 0, 0, 0] as [number, number, number, number]
+              stack: [
+                { text: `${this.t('pdf.num_budget').toUpperCase()}: ${budget.number}`, bold: true },
+                { text: `${this.t('pdf.date').toUpperCase()}: ${date}` },
+              ],
             },
-            { text: `${task.count} ${task.unit || `${this.translocoService.translate("pdf.ud")}`} `, style: 'centerAlign' },
-            { text: this.formatCurrency(task.price), style: 'rightAlign' },
-            { text: this.formatCurrency(task.price * task.count), style: 'rightAlign' }
-        ];
+            { stack: clientStack },
+          ],
+        ],
+      },
+      layout: 'noBorders',
+    };
+  }
+
+  private buildTasksTable(budget: BudgetContent): Content {
+    const body: TableCell[][] = [
+      [
+        { text: this.t('pdf.description'), style: 'tableHeader' },
+        { text: this.t('pdf.quantity'), style: 'tableHeader' },
+        { text: this.t('pdf.price'), style: 'tableHeader' },
+        { text: this.t('pdf.total'), style: 'tableHeader' },
+      ],
+    ];
+
+    for (const group of budget.groups ?? []) {
+      const tasks = (group.tasks || []).filter(t => t.count > 0);
+      if (tasks.length === 0) continue;
+
+      body.push([
+        { text: group.name.toUpperCase(), bold: true, fillColor: '#f1f5f9', colSpan: 4, margin: [2, 4, 2, 4] },
+        {}, {}, {},
+      ]);
+      tasks.forEach(task => body.push(this.buildTaskRow(task, true)));
+
+      const groupTotal = tasks.reduce((acc, t) => acc + t.price * t.count, 0);
+      body.push([
+        {
+          text: `${this.t('pdf.subtotal')} ${group.name}:`,
+          bold: true, alignment: 'right', fontSize: 8, color: '#475569', colSpan: 3, margin: [0, 2, 4, 4],
+        },
+        {}, {},
+        { text: this.formatCurrency(groupTotal), bold: true, alignment: 'right', fontSize: 8, margin: [0, 2, 0, 4] },
+      ]);
     }
 
-    private buildTotalsTable(budget: Budget): Content {
-        return {
-            columns: [
-                { width: '*', text: '' }, // Espacio a la izquierda
-                {
-                    width: 200,
-                    table: {
-                        widths: ['*', '*'],
-                        body: [
-                            [
-                                { text: `${this.translocoService.translate("pdf.price_base")}:`, bold: true, alignment: 'right' },
-                                { text: this.formatCurrency(budget.subtotal), alignment: 'right' }
-                            ],
-                            [
-                                { text: `${this.translocoService.translate("pdf.iva", { iva: budget.vatRate })}: `, bold: true, alignment: 'right' },
-                                { text: this.formatCurrency(budget.vatAmount), alignment: 'right' }
-                            ],
-                            [
-                                { text: `${this.translocoService.translate("pdf.price_total")}:`, bold: true, alignment: 'right', fontSize: 11 },
-                                { text: this.formatCurrency(budget.total), bold: true, alignment: 'right', fontSize: 11 }
-                            ]
-                        ]
-                    },
-                    layout: 'noBorders'
-                }
-            ]
-        };
+    const activeUngrouped = (budget.ungroupedTasks ?? []).filter(t => t.count > 0);
+    if (activeUngrouped.length > 0 && body.length > 1) {
+      body.push([
+        { text: this.t('pdf.other_tasks'), bold: true, fillColor: '#f8fafc', colSpan: 4, margin: [2, 4, 2, 4] },
+        {}, {}, {},
+      ]);
     }
+    activeUngrouped.forEach(task => body.push(this.buildTaskRow(task, false)));
 
-    private buildConditionsSection(conditions: string): Content {
-        const paragraphs = conditions
-            .split('\n')
-            .filter(p => p.trim().length > 0)
-            .map(p => ({ text: p, margin: [0, 0, 0, 8] as [number, number, number, number] }));
-        return {
-            stack: [
-                { text: `${this.translocoService.translate("pdf.conditions")}:`, style: 'sectionTitle' },
-                ...paragraphs
-            ]
-        };
+    return {
+      margin: [0, 0, 0, 20],
+      table: { headerRows: 1, widths: ['*', 45, 60, 65], body, dontBreakRows: true },
+      layout: 'lightHorizontalLines',
+    };
+  }
+
+  private buildTaskRow(task: BudgetTask, isGrouped: boolean): TableCell[] {
+    const unit = this.t(`tasks.units_short.${task.unit || 'ud'}`);
+    return [
+      {
+        stack: [
+          { text: task.title, bold: true, decoration: 'underline' },
+          ...(task.description ? [{ text: task.description, margin: [0, 2, 0, 0] as [number, number, number, number] }] : []),
+        ],
+        margin: [isGrouped ? 10 : 0, 0, 0, 0],
+      },
+      { text: `${task.count} ${unit}`, style: 'centerAlign' },
+      { text: this.formatCurrency(task.price), style: 'rightAlign' },
+      { text: this.formatCurrency(task.price * task.count), style: 'rightAlign' },
+    ];
+  }
+
+  private buildTotalsTable(budget: BudgetContent): Content {
+    return {
+      unbreakable: true,
+      columns: [
+        { width: '*', text: '' },
+        {
+          width: 220,
+          table: {
+            widths: ['*', 'auto'],
+            body: [
+              [
+                { text: `${this.t('pdf.price_base')}:`, bold: true, alignment: 'right' },
+                { text: this.formatCurrency(budget.subtotal), alignment: 'right' },
+              ],
+              [
+                { text: `${this.t('pdf.iva', { iva: budget.vatRate })}:`, bold: true, alignment: 'right' },
+                { text: this.formatCurrency(budget.vatAmount), alignment: 'right' },
+              ],
+              [
+                { text: `${this.t('pdf.price_total')}:`, bold: true, alignment: 'right', fontSize: 11 },
+                { text: this.formatCurrency(budget.total), bold: true, alignment: 'right', fontSize: 11 },
+              ],
+            ],
+          },
+          layout: 'noBorders',
+        },
+      ],
+    };
+  }
+
+  private buildTextSection(titleKey: string, text: string): Content {
+    const paragraphs = text
+      .split('\n')
+      .filter(p => p.trim().length > 0)
+      .map(p => ({ text: p, margin: [0, 0, 0, 8] as [number, number, number, number] }));
+    return { stack: [{ text: `${this.t(titleKey)}:`, style: 'sectionTitle' }, ...paragraphs] };
+  }
+
+  private buildImagesGridSection(images: string[]): Content[] {
+    const rows: TableCell[][] = [];
+    for (let i = 0; i < images.length; i += 2) {
+      rows.push(
+        [images[i], images[i + 1]].map(img =>
+          img ? { image: img, fit: [250, 220] as [number, number], alignment: 'center' as const, margin: [0, 5, 0, 5] as [number, number, number, number] } : { text: '' }
+        )
+      );
     }
+    return [
+      { text: `${this.t('pdf.annex')}:`, style: 'sectionTitle' },
+      { table: { widths: ['50%', '50%'], body: rows, dontBreakRows: true }, layout: 'noBorders' },
+    ];
+  }
 
-    private buildWarrantySection(warranty: string): Content {
-        const paragraphs = warranty
-            .split('\n')
-            .filter(p => p.trim().length > 0)
-            .map(p => ({ text: p, margin: [0, 0, 0, 8] as [number, number, number, number] }));
-        return {
-            stack: [
-                { text: `${this.translocoService.translate("pdf.warranty")}:`, style: 'sectionTitle' },
-                ...paragraphs
-            ]
-        };
+  private formatCurrency(amount: number): string {
+    return new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: true }).format(amount || 0);
+  }
+
+  /** Asks Cloudinary for an already reduced image, so less data is downloaded and cached. */
+  private cloudinaryUrl(url: string, maxSide: number): string {
+    if (!url.includes('res.cloudinary.com') || !url.includes('/upload/')) return url;
+    return url.replace('/upload/', `/upload/c_limit,w_${maxSide},h_${maxSide},q_auto/`);
+  }
+
+  /**
+   * Downloads with fetch (so the service worker can serve it offline), downsizes, and
+   * re-encodes it. Photos as JPEG keep the PDF small; full-size PNG made it huge.
+   */
+  private async loadImage(url: string, maxSide: number, type: 'image/jpeg' | 'image/png'): Promise<string> {
+    const response = await fetch(this.cloudinaryUrl(url, maxSide), { mode: 'cors' });
+    if (!response.ok) throw new Error(`Image ${url} returned ${response.status}`);
+    const bitmap = await createImageBitmap(await response.blob());
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const ctx = canvas.getContext('2d')!;
+    if (type === 'image/jpeg') {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
-
-    private buildImagesGridSection(imagesBase64: string[]): Content[] {
-        if (!imagesBase64 || imagesBase64.length === 0) return [];
-
-        const rows: TableCell[][] = [];
-
-        for (let i = 0; i < imagesBase64.length; i += 2) {
-            const row: TableCell[] = [
-                {
-                    image: imagesBase64[i],
-                    fit: [240, 200] as [number, number],
-                    alignment: 'center',
-                    margin: [0, 5, 0, 5] as [number, number, number, number]
-                }
-            ];
-
-            if (imagesBase64[i + 1]) {
-                row.push({
-                    image: imagesBase64[i + 1],
-                    fit: [240, 200] as [number, number],
-                    alignment: 'center',
-                    margin: [0, 5, 0, 5] as [number, number, number, number]
-                });
-            } else {
-                row.push({ text: '' });
-            }
-
-            rows.push(row);
-        }
-
-        return [
-            { text: `${this.translocoService.translate("pdf.annex")}:`, style: 'sectionTitle' },
-            {
-                table: {
-                    widths: ['50%', '50%'],
-                    body: rows
-                },
-                layout: 'noBorders'
-            }
-        ];
-    }
-
-    private formatCurrency(amount: number): string {
-        return new Intl.NumberFormat('es-ES', {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-            style: 'currency',
-            useGrouping: true,
-            currency: 'EUR'
-        }).format(amount || 0);
-    }
-
-    private async getImages(imagePaths: string[]): Promise<string[]> {
-        return Promise.all(imagePaths!.map(img => this.getBase64ImageFromUrl(img)))
-    }
-
-    private getBase64ImageFromUrl(imageUrl: string): Promise<string> {
-        return new Promise((resolve, reject) => {
-            const img = new Image();
-            img.crossOrigin = 'Anonymous'; // Necesario para imágenes de fuentes externas como Cloudinary
-            img.src = imageUrl;
-            img.onload = () => {
-                const canvas = document.createElement('canvas');
-                canvas.width = img.width;
-                canvas.height = img.height;
-                const ctx = canvas.getContext('2d');
-                ctx?.drawImage(img, 0, 0);
-                resolve(canvas.toDataURL('image/png'));
-            };
-            img.onerror = (error) => reject(error);
-        });
-    }
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    return canvas.toDataURL(type, 0.82);
+  }
 }
-

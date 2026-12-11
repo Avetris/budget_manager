@@ -6,12 +6,19 @@ import { provideServiceWorker } from '@angular/service-worker';
 import { environment } from '../environments/environment';
 
 import { provideFirebaseApp, initializeApp, getApp } from '@angular/fire/app';
-import { provideFirestore, persistentLocalCache, persistentMultipleTabManager, initializeFirestore } from '@angular/fire/firestore';
-import { getAuth, provideAuth } from '@angular/fire/auth';
+import {
+  provideFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  initializeFirestore,
+  CACHE_SIZE_UNLIMITED,
+  connectFirestoreEmulator,
+} from '@angular/fire/firestore';
+import { connectAuthEmulator, getAuth, provideAuth } from '@angular/fire/auth';
 import { provideHttpClient } from '@angular/common/http';
 import { TranslocoHttpLoader } from './transloco-loader';
 import { provideTransloco } from '@jsverse/transloco';
-import localeEs from '@angular/common/locales/es'; // Importamos el pack de español
+import localeEs from '@angular/common/locales/es';
 import { registerLocaleData } from '@angular/common';
 
 registerLocaleData(localeEs, 'es-ES');
@@ -20,33 +27,42 @@ export const appConfig: ApplicationConfig = {
   providers: [
     { provide: LOCALE_ID, useValue: 'es-ES' },
     provideZonelessChangeDetection(),
-    provideRouter(routes, withViewTransitions()), // withViewTransitions añade animaciones suaves nativas
+    provideRouter(routes, withViewTransitions()),
+    // Caches the app shell, translations, fonts and images so the app opens offline.
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
-      registrationStrategy: 'registerWhenStable:30000'
+      registrationStrategy: 'registerWhenStable:30000',
     }),
-    // Reemplaza esto con los datos de tu consola de Firebase
-    
     provideFirebaseApp(() => initializeApp(environment.firebaseConfig)),
-    provideAuth(() => getAuth()),
-    provideFirestore(() => initializeFirestore(getApp(), {
+    provideAuth(() => {
+      const auth = getAuth();
+      if (environment.useEmulators) connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
+      return auth;
+    }),
+    provideFirestore(() => {
+      const firestore = initializeFirestore(getApp(), {
+        // IndexedDB cache: reads work offline, writes are queued and synced later.
+        // Unlimited so documents are never evicted: the incremental budget sync relies on it.
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
+          cacheSizeBytes: CACHE_SIZE_UNLIMITED,
         }),
-      })), 
-    provideHttpClient(), 
+        // Optional fields left undefined are skipped instead of making the write fail.
+        ignoreUndefinedProperties: true,
+      });
+      if (environment.useEmulators) connectFirestoreEmulator(firestore, 'localhost', 8080);
+      return firestore;
+    }),
+    provideHttpClient(),
     provideTransloco({
-        config: { 
-          availableLangs: ['en', 'es'],
-          defaultLang: 'es',
-          fallbackLang: 'es',
-          reRenderOnLangChange: false,
-          prodMode: !isDevMode(),
-        },
-        loader: TranslocoHttpLoader
-      }), provideServiceWorker('ngsw-worker.js', {
-            enabled: !isDevMode(),
-            registrationStrategy: 'registerWhenStable:30000'
-          })
-  ]
+      config: {
+        availableLangs: ['en', 'es'],
+        defaultLang: 'es',
+        fallbackLang: 'es',
+        reRenderOnLangChange: false,
+        prodMode: !isDevMode(),
+      },
+      loader: TranslocoHttpLoader,
+    }),
+  ],
 };

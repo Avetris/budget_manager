@@ -25,7 +25,11 @@
               "src/custom-theme.scss",
               "src/styles.css"
             ],
-            "polyfills": []
+            "polyfills": [],
+            "allowedCommonJsDependencies": [
+              "pdfmake/build/pdfmake",
+              "pdfmake/build/vfs_fonts"
+            ]
           },
           "configurations": {
             "production": {
@@ -48,6 +52,17 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "emulator": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.emulator.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -60,6 +75,9 @@
             },
             "development": {
               "buildTarget": "budgets-manager:build:development"
+            },
+            "emulator": {
+              "buildTarget": "budgets-manager:build:emulator"
             }
           },
           "defaultConfiguration": "development"

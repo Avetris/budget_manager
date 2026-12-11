@@ -1,29 +1,29 @@
 import { Component, inject, signal, computed } from '@angular/core';
-import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, NgClass } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTableModule } from '@angular/material/table';
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatChipsModule } from '@angular/material/chips';
+import { MatSelectModule } from '@angular/material/select';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDialog } from '@angular/material/dialog';
 import { TranslocoModule } from '@jsverse/transloco';
 
-import { BudgetService } from '../../../core/services/budget.service';
-import { ClientService } from '@core/services/client.service';
-import { Budget, BudgetStatus } from '../../../core/models/budget.model';
-import { BudgetDialogComponent } from './budget-dialog/budget-dialog.component';
-import { LoadingService } from '@core/services/loading.service';
-import { GeneratorService } from '@core/services/generator.service';
-import { CompanyService } from '@core/services/company.service';
+import { BudgetService } from '@core/services/budget.service';
+import { Budget, BUDGET_STATUSES, BudgetStatus } from '@core/models/budget.model';
+import { confirmDialog } from '@shared/dialog/confirm';
+import { BudgetDialogComponent, BudgetDialogData } from './budget-dialog/budget-dialog.component';
+import { VersionsDialogComponent } from './versions-dialog/versions-dialog.component';
+import { BudgetPdfActions } from './budget-pdf';
 
 @Component({
   selector: 'app-budgets-component',
   standalone: true,
   imports: [
-    CommonModule,
+    NgClass,
     CurrencyPipe,
     DatePipe,
     MatButtonModule,
@@ -31,77 +31,99 @@ import { CompanyService } from '@core/services/company.service';
     MatTableModule,
     MatFormFieldModule,
     MatInputModule,
-    MatChipsModule,
+    MatSelectModule,
+    MatMenuModule,
     MatTooltipModule,
     MatProgressSpinnerModule,
-    TranslocoModule
+    TranslocoModule,
   ],
   templateUrl: './budgets.component.html',
   styleUrl: './budgets.component.scss',
 })
 export class BudgetsComponent {
   readonly dialog = inject(MatDialog);
-  readonly loadingService = inject(LoadingService);
   readonly budgetService = inject(BudgetService);
-  readonly clientService = inject(ClientService);
-  readonly companyService = inject(CompanyService);
-  readonly generatorService = inject(GeneratorService)
+  readonly pdf = inject(BudgetPdfActions);
 
+  readonly statuses = BUDGET_STATUSES;
   displayedColumns: string[] = ['number', 'client', 'date', 'status', 'total', 'actions'];
-  expandedBudget: Budget | null = null;
+  expandedId = signal<string | null>(null);
 
   searchTerm = signal<string>('');
+  statusFilter = signal<BudgetStatus | ''>('');
 
   filteredBudgets = computed(() => {
     const term = this.searchTerm().toLowerCase().trim();
-    const budgets = this.budgetService.budgets();
-
-    if (!term) return budgets;
-
-    return budgets.filter(b => {
-      const clientName = b.client.name.toLowerCase();
-      return b.number.toLowerCase().includes(term) || clientName.includes(term);
+    const status = this.statusFilter();
+    return this.budgetService.sortedBudgets().filter(b => {
+      if (status && b.status !== status) return false;
+      if (!term) return true;
+      return (
+        b.number.toLowerCase().includes(term) ||
+        b.client.name.toLowerCase().includes(term) ||
+        (b.client.nif ?? '').toLowerCase().includes(term)
+      );
     });
   });
 
+  /** Totals per status for the summary cards. */
+  summary = computed(() => {
+    const result = { draft: 0, sent: 0, accepted: 0, rejected: 0 } as Record<BudgetStatus, number>;
+    for (const b of this.budgetService.budgets()) result[b.status] = (result[b.status] ?? 0) + b.total;
+    return result;
+  });
+
   onSearchChange(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    this.searchTerm.set(input.value);
+    this.searchTerm.set((event.target as HTMLInputElement).value);
   }
 
   toggleExpand(budget: Budget): void {
-    this.expandedBudget = this.expandedBudget === budget ? null : budget;
+    this.expandedId.update(id => (id === budget.id ? null : budget.id));
+  }
+
+  private openDialog(data: BudgetDialogData | null): void {
+    this.dialog.open(BudgetDialogComponent, {
+      width: '900px',
+      maxWidth: '95vw',
+      maxHeight: '95vh',
+      data,
+      disableClose: true,
+      autoFocus: false,
+    });
   }
 
   openCreateBudgetModal(): void {
-    this.dialog.open(BudgetDialogComponent, {
-      width: '850px',
-      maxWidth: '95vw',
-      disableClose: true
-    });
+    this.openDialog(null);
   }
 
-  openEditBudgetModal(budget: Budget, event: MouseEvent): void {
-    event.stopPropagation(); // Evita expandir la fila al hacer clic en editar
-    this.dialog.open(BudgetDialogComponent, {
-      width: '850px',
-      maxWidth: '95vw',
-      data: budget,
-      disableClose: true
-    });
+  openEditBudgetModal(budget: Budget): void {
+    this.openDialog({ budget });
   }
 
-  generatePdf(budget: Budget, event: MouseEvent) {
-    event.stopPropagation();
-    this.generatorService.generateBudgetPdf(budget, this.companyService.activeCompany()!)
+  duplicate(budget: Budget): void {
+    this.openDialog({ budget, duplicate: true });
+  }
+
+  openVersions(budget: Budget): void {
+    this.dialog.open(VersionsDialogComponent, { width: '560px', maxWidth: '95vw', data: budget, autoFocus: false });
+  }
+
+  setStatus(budget: Budget, status: BudgetStatus): void {
+    if (budget.status !== status) this.budgetService.updateStatus(budget, status);
+  }
+
+  async delete(budget: Budget): Promise<void> {
+    const ok = await confirmDialog(this.dialog, {
+      title: 'budgets.delete_title',
+      message: 'budgets.delete_message',
+      params: { number: budget.number },
+      confirm: 'generic.delete',
+      danger: true,
+    });
+    if (ok) this.budgetService.delete(budget);
   }
 
   getStatusClass(status: BudgetStatus): string {
-    switch (status) {
-      case 'accepted': return 'status-accepted';
-      case 'rejected': return 'status-rejected';
-      case 'sent': return 'status-sent';
-      default: return 'status-draft';
-    }
+    return `status-${status}`;
   }
 }

@@ -1,5 +1,6 @@
 export const environment = {
   production: true,
+  useEmulators: false,
   firebaseConfig: {
     apiKey: "AIzaSyAjN5drNNnjBQySPiGZoAxJLVFjY8xKJZg",
     authDomain: "budgetsmanager.firebaseapp.com",

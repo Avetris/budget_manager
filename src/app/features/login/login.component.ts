@@ -1,11 +1,12 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { AuthService } from '@core/services/auth.service';
 import { Router } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { TranslocoModule } from '@jsverse/transloco';
 
 @Component({
@@ -15,6 +16,7 @@ import { TranslocoModule } from '@jsverse/transloco';
     MatFormFieldModule,
     MatInputModule,
     MatIconModule,
+    MatProgressSpinnerModule,
     ReactiveFormsModule,
     TranslocoModule,
   ],
@@ -22,32 +24,38 @@ import { TranslocoModule } from '@jsverse/transloco';
   standalone: true,
   styleUrl: './login.component.css',
 })
-export class LoginComponent implements OnInit {
+export class LoginComponent {
+  private authService = inject(AuthService);
+  private router = inject(Router);
 
-  authService = inject(AuthService);
-  router = inject(Router);
-
-  form: FormGroup = new FormGroup({
-    user: new FormControl(''),
-    password: new FormControl(''),
+  form = new FormGroup({
+    user: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email] }),
+    password: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
   });
 
-  error: string = "";
+  readonly error = signal<string>('');
+  readonly submitting = signal<boolean>(false);
+  readonly hidePassword = signal<boolean>(true);
 
-  ngOnInit(): void {
-    if (this.authService.isLoggedIn$) {
-      this.router.navigate(['']);
+  async submit(): Promise<void> {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
     }
-  }
-
-  submit() {
-    if (this.form.valid) {
-      this.authService.login(this.form.value.user, this.form.value.password).then(res => {
-        console.log(res);
-        this.router.navigate(['']);
-      }, err => {
-        this.error = "login.error";
-      });
+    if (!navigator.onLine) {
+      this.error.set('login.offline');
+      return;
+    }
+    this.submitting.set(true);
+    this.error.set('');
+    try {
+      const { user, password } = this.form.getRawValue();
+      await this.authService.login(user.trim(), password);
+      await this.router.navigate(['']);
+    } catch {
+      this.error.set('login.error');
+    } finally {
+      this.submitting.set(false);
     }
   }
 }

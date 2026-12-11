@@ -15,37 +15,60 @@
       </mat-form-field>
       } @else {
       <div class="brand-info">
-        <span class="brand-title">{{ companyService.activeCompany()?.name || 'BudgetsManager' }}</span>
-        <span class="brand-subtitle">Financial Workspace</span>
+        <span class="brand-title">{{ companyService.activeCompany()?.name || ('title' | transloco) }}</span>
+        <span class="brand-subtitle">{{ 'subtitle' | transloco }}</span>
       </div>
       }
     </div>
 
     <div class="header-actions">
-      <button mat-icon-button class="header-icon-btn" aria-label="Notifications" (click)="console()">
-        <mat-icon>notifications_none</mat-icon>
+      @if (!network.online()) {
+      <span class="offline-chip" [matTooltip]="'app.offline_hint' | transloco">
+        <mat-icon>cloud_off</mat-icon>
+        <span class="chip-label">{{ 'app.offline' | transloco }}</span>
+      </span>
+      }
+      <button mat-icon-button class="header-icon-btn" [disabled]="!network.online() || budgetService.syncing()"
+        [matTooltip]="budgetService.lastSync()
+          ? ('app.sync_last' | transloco: { time: (budgetService.lastSync() | date: 'HH:mm') })
+          : ('app.sync' | transloco)"
+        [attr.aria-label]="'app.sync' | transloco" (click)="syncAll()">
+        <mat-icon [class.spin]="budgetService.syncing()">sync</mat-icon>
       </button>
-      <button mat-icon-button class="header-icon-btn" aria-label="Settings" routerLink="/settings">
+      <button mat-icon-button class="header-icon-btn" [attr.aria-label]="'company_config.title' | transloco"
+        [matTooltip]="'company_config.title' | transloco" routerLink="/settings">
         <mat-icon>settings</mat-icon>
       </button>
-      <button class="user-avatar-badge" [matMenuTriggerFor]="menu">
+      <button class="user-avatar-badge" [matMenuTriggerFor]="menu" [attr.aria-label]="'app.account' | transloco">
         <mat-icon>account_circle</mat-icon>
       </button>
       <mat-menu #menu="matMenu">
-        <button mat-menu-item (click)="logout()">{{ 'logout' | transloco }}</button>
+        @if (userService.user()?.email) {
+        <div class="menu-user-email">{{ userService.user()?.email }}</div>
+        }
+        <button mat-menu-item (click)="logout()">
+          <mat-icon>logout</mat-icon>
+          <span>{{ 'logout' | transloco }}</span>
+        </button>
       </mat-menu>
     </div>
   </header>
 
   <main class="content-body">
-    @if (loadingService.isLoading() && !companyService.activeCompany()) {
+    @if (loadingWorkspace()) {
     <div class="initial-loading-container">
       <mat-spinner diameter="48"></mat-spinner>
-      <p>{{ 'loading.main' | transloco}}</p>
+      <p>{{ 'loading.main' | transloco }}</p>
+    </div>
+    } @else if (noAccess()) {
+    <div class="initial-loading-container">
+      <mat-icon class="no-access-icon">lock_person</mat-icon>
+      <h3>{{ 'app.no_access_title' | transloco }}</h3>
+      <p>{{ (network.online() ? 'app.no_access' : 'app.no_access_offline') | transloco }}</p>
+      <button mat-stroked-button (click)="logout()">{{ 'logout' | transloco }}</button>
     </div>
     } @else {
-    <!-- Contenido principal con las pestañas -->
-    <mat-tab-group animationDuration="200ms" class="custom-tabs-group">
+    <mat-tab-group animationDuration="200ms" class="custom-tabs-group" mat-stretch-tabs="false">
       <mat-tab>
         <ng-template mat-tab-label>
           <mat-icon class="tab-icon">description</mat-icon>
@@ -61,9 +84,11 @@
           <mat-icon class="tab-icon">check_circle_outline</mat-icon>
           <span>{{ 'tabs.tasks' | transloco }}</span>
         </ng-template>
-        <div class="tab-content-wrapper">
-          <app-tasks-component></app-tasks-component>
-        </div>
+        <ng-template matTabContent>
+          <div class="tab-content-wrapper">
+            <app-tasks-component></app-tasks-component>
+          </div>
+        </ng-template>
       </mat-tab>
 
       <mat-tab>
@@ -71,9 +96,11 @@
           <mat-icon class="tab-icon">people_outline</mat-icon>
           <span>{{ 'tabs.clients' | transloco }}</span>
         </ng-template>
-        <div class="tab-content-wrapper">
-          <app-clients-component></app-clients-component>
-        </div>
+        <ng-template matTabContent>
+          <div class="tab-content-wrapper">
+            <app-clients-component></app-clients-component>
+          </div>
+        </ng-template>
       </mat-tab>
     </mat-tab-group>
     }

@@ -1,6 +1,6 @@
 {
-  "name": "budgets-manager",
-  "short_name": "budgets-manager",
+  "name": "Gestor de Presupuestos",
+  "short_name": "Presupuestos",
   "display": "standalone",
   "scope": "./",
   "start_url": "./",
@@ -53,5 +53,8 @@
       "type": "image/png",
       "purpose": "maskable any"
     }
-  ]
+  ],
+  "lang": "es",
+  "theme_color": "#4f46e5",
+  "background_color": "#f8fafc"
 }

@@ -8,14 +8,20 @@
         "save": "Guardar",
         "close": "Cerrar",
         "items": "{{items}} elementos",
-        "saving": "Guardando"
+        "saving": "Guardando",
+        "delete": "Eliminar",
+        "more": "Más acciones",
+        "back": "Volver"
     },
     "login": {
         "title": "Iniciar Sesión",
         "subtitle": "Inicia Sesión para acceder a tu gestor financiero",
         "user": "Usuario",
         "password": "Contraseña",
-        "error": "Error usuario o contraseña incorrectos"
+        "error": "Error usuario o contraseña incorrectos",
+        "submit": "Entrar",
+        "offline": "Necesitas conexión para iniciar sesión",
+        "toggle_password": "Mostrar u ocultar contraseña"
     },
     "logout": "Cerrar Sesión",
     "loading": {
@@ -32,7 +38,8 @@
             "draft": "Borrador",
             "sent": "Enviado",
             "accepted": "Aceptado",
-            "rejected": "Rechazado"
+            "rejected": "Rechazado",
+            "all": "Todos los estados"
         },
         "empty": {
             "title": "Sin Presupuestos",
@@ -45,16 +52,23 @@
             "add": "Nuevo Presupuesto",
             "create": "Crear Presupuesto",
             "edit": "Editar Presupuesto",
-            "delete": "Eliminar Tarea",
+            "delete": "Eliminar presupuesto",
             "client_reset": "Actualizar datos de cliente",
-            "add_images": "Añadir Imágen"
+            "add_images": "Añadir Imágen",
+            "pdf": "PDF",
+            "change_status": "Cambiar estado",
+            "duplicate": "Duplicar",
+            "delete_task": "Eliminar tarea",
+            "delete_group": "Eliminar subgrupo",
+            "move_up": "Subir",
+            "move_down": "Bajar"
         },
         "date": "Fecha",
         "create_title": "Nuevo Presupuesto",
         "edit_title": "Editar Presupuesto",
         "number": "Nº Presupuesto",
         "client": "Cliente",
-        "ungrouped_tasks": "Tareas Principales / Sueltas",
+        "ungrouped_tasks": "Tareas sin subgrupo",
         "select_from_catalog": "Cargar desde el Catálogo de Tareas",
         "custom_task": "Escribir tarea personalizada",
         "count": "Cantidad",
@@ -66,7 +80,15 @@
         "vat_rate": "Tipo de IVA",
         "subtotal": "Subtotal",
         "vat_amount": "IVA",
-        "total": "Total Presupuesto"
+        "total": "Total Presupuesto",
+        "number_taken": "Ya existe un presupuesto con este número",
+        "no_clients_hint": "Primero crea un cliente en la pestaña Clientes",
+        "client_refreshed": "Datos del cliente actualizados",
+        "group_name_placeholder": "Ej: Planta Baja / Pintura",
+        "subtotal_no_vat": "Subtotal (sin IVA)",
+        "total_with_vat": "Total (con IVA)",
+        "delete_title": "Eliminar presupuesto",
+        "delete_message": "¿Seguro que quieres eliminar el presupuesto {{number}}? Sus versiones guardadas también dejarán de estar visibles."
     },
     "clients": {
         "create_title": "Nuevo Cliente",
@@ -92,7 +114,9 @@
             "create": "Crear Cliente",
             "edit": "Editar Cliente",
             "delete": "Eliminar Cliente"
-        }
+        },
+        "delete_title": "Eliminar cliente",
+        "delete_message": "¿Eliminar a {{name}}? Los presupuestos existentes conservan sus datos."
     },
     "company_config": {
         "title": "Configuración de la Empresa",
@@ -109,7 +133,10 @@
             "email": "Correo Electrónico",
             "web": "Sitio Web",
             "street": "Calle y Número",
-            "city": "Población y Código Postal"
+            "city": "Población y Código Postal",
+            "logo": "Logotipo",
+            "logo_hint": "Aparece en la cabecera de los PDF",
+            "logo_upload": "Subir logo"
         },
         "header": {
             "title": "Líneas de Cabecera (Servicios)",
@@ -148,8 +175,11 @@
         "iva": "I.V.A ({{iva}}%)",
         "price_total": "TOTAL",
         "conditions": "CONDICIONES GENERALES",
-        "warranty": " 'GARANTÍA DE LOS TRABAJOS",
-        "annex": "ANEXO FOTOGRÁFICO"
+        "warranty": "GARANTÍA DE LOS TRABAJOS",
+        "annex": "ANEXO FOTOGRÁFICO",
+        "date": "Fecha",
+        "other_tasks": "OTRAS TAREAS",
+        "generating": "Generando PDF..."
     },
     "tasks": {
         "create_title": "Nueva Tarea / Servicio",
@@ -163,21 +193,24 @@
             "h": "Por Hora",
             "m2": "Por Metro Cuadrado",
             "m": "Por Metro Lineal",
-            "global": "Precio Cerrado / Global"
+            "global": "Precio Cerrado / Global",
+            "kg": "Por Kilo"
         },
         "units_single": {
             "ud": "Unidad",
             "h": "Hora",
             "m2": "Metro Cuadrado",
             "m": "Metro Lineal",
-            "global": "Total"
+            "global": "Total",
+            "kg": "Kilo"
         },
         "units_short": {
             "ud": "ud",
             "h": "h",
             "m2": "m2",
             "m": "m",
-            "global": "total"
+            "global": "total",
+            "kg": "kg"
         },
         "description": "Descripción Detallada del Servicio",
         "description_placeholder": "Describe en qué consiste esta tarea para que aparezca en el presupuesto...",
@@ -193,16 +226,54 @@
             "edit": "Editar Tarea",
             "delete": "Eliminar Tarea",
             "save": "Guardar Tarea"
-        }
+        },
+        "delete_title": "Eliminar tarea",
+        "delete_message": "¿Eliminar \"{{name}}\" del catálogo? Los presupuestos existentes no cambian."
     },
     "tabs": {
         "budgets": "Presupuestos",
-        "tasks": "Tarea",
+        "tasks": "Tareas",
         "clients": "Clientes"
     },
     "validations": {
         "required": "Este campo es obligatorio",
         "invalid_email": "Introduce un correo válido",
         "min_zero": "El valor mínimo es 0"
+    },
+    "app": {
+        "offline": "Sin conexión",
+        "offline_hint": "Trabajando sin conexión: los cambios se guardan en este dispositivo y se sincronizan al volver la conexión.",
+        "sync": "Sincronizar",
+        "sync_last": "Sincronizado a las {{time}}. Pulsa para buscar cambios.",
+        "account": "Cuenta",
+        "no_access_title": "Sin acceso",
+        "no_access": "Tu usuario no tiene ninguna empresa asignada. Contacta con el administrador.",
+        "no_access_offline": "No se pudo cargar tu configuración sin conexión. Conéctate a internet e inténtalo de nuevo.",
+        "update_ready": "Hay una nueva versión disponible",
+        "reload": "Recargar"
+    },
+    "versions": {
+        "title": "Versiones guardadas",
+        "hint": "Cada versión guarda una copia exacta de los datos del presupuesto y de la empresa en ese momento, y el PDF se regenera a partir de ella.",
+        "empty": "Todavía no se ha guardado ninguna versión",
+        "preview": "Vista previa PDF",
+        "save_new": "Generar y guardar versión",
+        "list": "Ver versiones ({{count}})",
+        "count": "{{count}} versiones guardadas",
+        "saved": "Versión v{{version}} guardada",
+        "view": "Ver PDF",
+        "download": "Descargar PDF",
+        "delete_title": "Eliminar versión",
+        "delete_message": "¿Seguro que quieres eliminar la versión v{{version}}? No se puede deshacer."
+    },
+    "errors": {
+        "load": "No se pudieron cargar los datos",
+        "save": "No se pudieron guardar los cambios",
+        "delete": "No se pudo eliminar",
+        "sync": "No se pudo sincronizar con el servidor",
+        "pdf": "No se pudo generar el PDF",
+        "upload": "No se pudo subir la imagen",
+        "form_invalid": "Revisa los campos marcados en rojo",
+        "images_offline": "Las imágenes nuevas necesitan conexión para subirse"
     }
 }

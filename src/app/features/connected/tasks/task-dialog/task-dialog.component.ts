@@ -8,9 +8,9 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoModule } from '@jsverse/transloco';
 
-import { CompanyService } from '@core/services/company.service';
+import { NotifyService } from '@core/services/notify.service';
 import { TaskService } from '@core/services/task.service';
-import { Task, TaskUnit } from '@core/models/task.model';
+import { Task, TASK_UNITS, TaskUnit } from '@core/models/task.model';
 import { MatSelectModule } from '@angular/material/select';
 
 @Component({
@@ -34,16 +34,17 @@ export class TaskDialogComponent implements OnInit {
     private fb = inject(FormBuilder).nonNullable;
     private dialogRef = inject(MatDialogRef<TaskDialogComponent>);
     private taskService = inject(TaskService);
-    private companyService = inject(CompanyService);
+    private notify = inject(NotifyService);
 
     public data = inject<Task | null>(MAT_DIALOG_DATA, { optional: true });
 
     isEditing = false;
-    isSaving = false;
+    readonly units = TASK_UNITS;
+    readonly isSaving = false;
 
     form = this.fb.group({
         title: ['', [Validators.required]],
-        description: ['', [Validators.required]],
+        description: [''],
         price: [0, [Validators.required, Validators.min(0)]],
         unit: ['ud' as TaskUnit, [Validators.required]]
     });
@@ -54,46 +55,29 @@ export class TaskDialogComponent implements OnInit {
             this.form.patchValue({
                 title: this.data.title,
                 description: this.data.description,
-                price: this.data.price
+                price: this.data.price,
+                unit: this.data.unit ?? 'ud'
             });
         }
     }
 
-    async onSave(): Promise<void> {
+    onSave(): void {
         if (this.form.invalid) {
             this.form.markAllAsTouched();
             return;
         }
-
-        this.isSaving = true;
         const formValue = this.form.getRawValue();
-        const activeCompanyId = this.companyService.activeCompany()?.id;
-
-        if (!activeCompanyId) {
-            this.isSaving = false;
-            return;
-        }
-
         try {
-            if (this.isEditing && this.data?.id) {
-                const updatedTask: Task = {
-                    ...this.data,
-                    ...formValue,
-                    companyId: activeCompanyId
-                };
-                await this.taskService.updateTask(updatedTask);
-                this.dialogRef.close(updatedTask);
-            } else {
-                const newTask = await this.taskService.createTask({
-                    ...formValue,
-                    companyId: activeCompanyId
-                });
-                this.dialogRef.close(newTask);
-            }
+            const saved = this.taskService.save({
+                id: this.data?.id,
+                title: formValue.title.trim(),
+                description: formValue.description.trim(),
+                price: Number(formValue.price) || 0,
+                unit: formValue.unit,
+            });
+            this.dialogRef.close(saved);
         } catch (error) {
-            console.error('Error saving task:', error);
-        } finally {
-            this.isSaving = false;
+            this.notify.error('errors.save', error);
         }
     }
 

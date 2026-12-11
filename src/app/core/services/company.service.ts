@@ -1,90 +1,75 @@
-import { inject, Injectable, signal } from '@angular/core';
-import { doc, updateDoc } from '@angular/fire/firestore';
-import { collection, getDoc, getDocs } from '@firebase/firestore';
+import { effect, inject, Injectable, signal } from '@angular/core';
+import { collection, doc, Firestore, getDocs, getDocsFromCache, setDoc } from '@angular/fire/firestore';
 import { Company } from '../models/company.model';
 import { UserService } from './user.service';
-import { CommonService } from './common.service';
 import { Collections } from '@utils/const';
+import { readDoc } from './firestore-utils';
 
+const ACTIVE_COMPANY_KEY = 'bm.activeCompany';
 
 @Injectable({ providedIn: 'root' })
-export class CompanyService extends CommonService {
-  private userService = inject(UserService)
+export class CompanyService {
+  private firestore = inject(Firestore);
+  private userService = inject(UserService);
 
   private readonly _companies = signal<Company[]>([]);
   readonly companies = this._companies.asReadonly();
 
-  _activeCompany = signal<Company | null>(null)
-  activeCompany = this._activeCompany.asReadonly()
+  private readonly _activeCompany = signal<Company | null>(null);
+  readonly activeCompany = this._activeCompany.asReadonly();
+
+  private readonly _loaded = signal<boolean>(false);
+  readonly loaded = this._loaded.asReadonly();
 
   constructor() {
-    super()
-    this.loadingService.track(this.load())
-  }
-
-  async load() {
-    await this._waitForUser()
-
-    let user = this.userService.user()
-    if (user == null) {
-      throw new Error("No user available")
-    }
-    if (!user?.companyId) {
-      return this.loadAllCompaniesForAdmin()
-    } else {
-      return this.loadCompanyForUser(user.companyId)
-    }
-  }
-
-  async loadCompanyForUser(companyId: string): Promise<void> {
-    const snap = await getDoc(doc(this.firestore, Collections.Company, companyId));
-    if (snap.exists()) {
-      this._activeCompany.set({ id: snap.id, ...snap.data() } as Company);
-    }
-  }
-
-  async loadAllCompaniesForAdmin(): Promise<void> {
-    const colSnap = await getDocs(collection(this.firestore, Collections.Company));
-    const list = colSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Company));
-
-    this._companies.set(list);
-
-    if (list.length > 0) {
-      this._activeCompany.set(list[0]);
-    }
-  }
-
-  private _waitForUser(): Promise<void> {
-    return new Promise((resolve) => {
-      const interval = setInterval(() => {
-        if (this.userService.user() !== null) {
-          clearInterval(interval);
-          resolve();
-        }
-      }, 50);
+    effect(() => {
+      const user = this.userService.user();
+      if (!user) return;
+      const work = user.companyId ? this.loadCompanyForUser(user.companyId) : this.loadAllCompaniesForAdmin();
+      work
+        .catch(error => console.error('Error loading companies:', error))
+        .finally(() => this._loaded.set(true));
     });
   }
 
+  private async loadCompanyForUser(companyId: string): Promise<void> {
+    const snap = await readDoc(doc(this.firestore, Collections.Company, companyId));
+    if (snap?.exists()) {
+      const company = { ...(snap.data() as Omit<Company, 'id'>), id: snap.id };
+      this._companies.set([company]);
+      this._activeCompany.set(company);
+    }
+  }
+
+  private async loadAllCompaniesForAdmin(): Promise<void> {
+    const col = collection(this.firestore, Collections.Company);
+    const snap = navigator.onLine ? await getDocs(col) : await getDocsFromCache(col);
+    const list = snap.docs.map(d => ({ ...(d.data() as Omit<Company, 'id'>), id: d.id }));
+    this._companies.set(list);
+    const remembered = localStorage.getItem(ACTIVE_COMPANY_KEY);
+    this._activeCompany.set(list.find(c => c.id === remembered) ?? list[0] ?? null);
+  }
+
   selectCompanyById(companyId: string): void {
-    const selected = this.companies().find(c => c.id === companyId);
+    const selected = this._companies().find(c => c.id === companyId);
     if (selected) {
+      localStorage.setItem(ACTIVE_COMPANY_KEY, companyId);
       this._activeCompany.set(selected);
     }
   }
 
-  async updateActiveCompany(data: Partial<Company>) {
-    const current = this.activeCompany();
-    if (!current) return
+  /** Resolves once written to the local cache; the server sync continues in the background. */
+  async updateActiveCompany(data: Partial<Omit<Company, 'id'>>): Promise<void> {
+    const current = this._activeCompany();
+    if (!current) return;
 
-    const docRef = doc(this.firestore, Collections.Company, current.id);
-    await updateDoc(docRef, data);
+    const write = setDoc(doc(this.firestore, Collections.Company, current.id), data, { merge: true });
 
     const updated = { ...current, ...data };
     this._activeCompany.set(updated);
+    this._companies.update(list => list.map(c => (c.id === updated.id ? updated : c)));
 
-    this._companies.update(list =>
-      list.map(c => c.id === updated.id ? updated : c)
-    );
+    if (navigator.onLine) await write;
+    else write.catch(error => console.error('Company update rejected:', error));
   }
 }
-

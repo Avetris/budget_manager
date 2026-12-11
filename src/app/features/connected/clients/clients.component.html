@@ -12,7 +12,7 @@
     </button>
   </div>
 
-  @if (loadingService.isLoading()) {
+  @if (clientService.loading() && clientService.clients().length === 0) {
   <div class="loading-container">
     <mat-spinner diameter="40"></mat-spinner>
   </div>
@@ -90,6 +90,10 @@
           <button mat-icon-button class="action-btn" [matTooltip]="'clients.actions.edit' | transloco"
             (click)="openEditClientModal(client)">
             <mat-icon>edit</mat-icon>
+          </button>
+          <button mat-icon-button class="action-btn delete-action" [matTooltip]="'clients.actions.delete' | transloco"
+            (click)="deleteClient(client)">
+            <mat-icon>delete_outline</mat-icon>
           </button>
         </td>
       </ng-container>

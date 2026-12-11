@@ -14,7 +14,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatChipsModule } from '@angular/material/chips';
-import { LoadingService } from '@core/services/loading.service';
+import { confirmDialog } from '@shared/dialog/confirm';
 
 @Component({
   selector: 'app-clients-component',
@@ -37,7 +37,6 @@ export class ClientsComponent {
   readonly dialog = inject(MatDialog);
   readonly clientService = inject(ClientService);
   readonly companyService = inject(CompanyService);
-  readonly loadingService = inject(LoadingService)
 
   displayedColumns: string[] = ['type', 'name', 'nif', 'contact', 'address', 'actions'];
 
@@ -51,7 +50,7 @@ export class ClientsComponent {
 
     return clients.filter(c =>
       c.name.toLowerCase().includes(term) ||
-      c.nif.toLowerCase().includes(term) ||
+      (c.nif ?? '').toLowerCase().includes(term) ||
       (c.email && c.email.toLowerCase().includes(term)) ||
       (c.phone && c.phone.includes(term))
     );
@@ -67,6 +66,17 @@ export class ClientsComponent {
       width: '520px',
       disableClose: true
     });
+  }
+
+  async deleteClient(client: Client): Promise<void> {
+    const ok = await confirmDialog(this.dialog, {
+      title: 'clients.delete_title',
+      message: 'clients.delete_message',
+      params: { name: client.name },
+      confirm: 'generic.delete',
+      danger: true,
+    });
+    if (ok) this.clientService.remove(client.id);
   }
 
   // Abrir para EDITAR cliente

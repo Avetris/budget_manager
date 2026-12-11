@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormArray, FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -12,6 +12,9 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 
 import { CompanyService } from '@core/services/company.service';
+import { BudgetStorageService } from '@core/services/budget-storage.service';
+import { NetworkService } from '@core/services/network.service';
+import { Company } from '@core/models/company.model';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
 
 @Component({
@@ -33,7 +36,7 @@ import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
   templateUrl: './company-config.component.html',
   styleUrl: './company-config.component.scss'
 })
-export class CompanyConfigComponent implements OnInit {
+export class CompanyConfigComponent {
   private fb = inject(FormBuilder).nonNullable;
   private snackBar = inject(MatSnackBar);
   readonly companyService = inject(CompanyService);
@@ -41,9 +44,14 @@ export class CompanyConfigComponent implements OnInit {
   readonly translocoService = inject(TranslocoService)
 
   readonly isSaving = signal<boolean>(false);
+  readonly uploadingLogo = signal<boolean>(false);
+  readonly storage = inject(BudgetStorageService);
+  readonly network = inject(NetworkService);
+  private populatedFor: string | null = null;
 
   form = this.fb.group({
     name: ['', Validators.required],
+    icon: [''],
     nif: ['', Validators.required],
     email: ['', [Validators.required, Validators.email]],
     phone: [''],
@@ -64,19 +72,42 @@ export class CompanyConfigComponent implements OnInit {
     return this.headerArray.controls;
   }
 
-  ngOnInit(): void {
-    const currentCompany = this.companyService.activeCompany();
-    if (currentCompany) {
-      // 1. Poblamos los campos simples
-      this.form.patchValue(currentCompany);
-
-      // 2. Poblamos el FormArray 'header' si contiene elementos
-      if (Array.isArray(currentCompany.header)) {
-        this.headerArray.clear();
-        currentCompany.header.forEach(line => this.addHeaderLine(line));
+  constructor() {
+    // The company may still be loading when this page is opened directly.
+    effect(() => {
+      const company = this.companyService.activeCompany();
+      if (company && company.id !== this.populatedFor) {
+        untracked(() => this.populate(company));
+      } else if (!company && this.companyService.loaded()) {
+        untracked(() => this.router.navigateByUrl('/'));
       }
-    } else {
-      this.router.navigateByUrl("/")
+    });
+  }
+
+  private populate(company: Company): void {
+    this.populatedFor = company.id;
+    this.form.patchValue(company);
+    this.headerArray.clear();
+    (company.header ?? []).forEach(line => this.addHeaderLine(line));
+    this.form.markAsPristine();
+  }
+
+  async onLogoSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    const companyId = this.companyService.activeCompany()?.id;
+    input.value = '';
+    if (!file || !companyId) return;
+    this.uploadingLogo.set(true);
+    try {
+      const [url] = await this.storage.uploadBudgetImages(companyId, 'logo', [file]);
+      this.form.patchValue({ icon: url });
+      this.form.markAsDirty();
+    } catch (error) {
+      console.error(error);
+      this.snackBar.open(this.translocoService.translate('errors.upload'), this.translocoService.translate('generic.close'), { duration: 4000 });
+    } finally {
+      this.uploadingLogo.set(false);
     }
   }
 
@@ -93,9 +124,10 @@ export class CompanyConfigComponent implements OnInit {
 
     this.isSaving.set(true);
     try {
-      const updatedConfig = this.form.value;
+      const updatedConfig = this.form.getRawValue();
 
       await this.companyService.updateActiveCompany(updatedConfig);
+      this.form.markAsPristine();
 
       this.snackBar.open(this.translocoService.translate('company_config.saved'), this.translocoService.translate('generic.close'), { duration: 3000 });
     } catch (error) {

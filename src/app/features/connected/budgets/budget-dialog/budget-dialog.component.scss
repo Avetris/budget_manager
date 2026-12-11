@@ -226,3 +226,68 @@
     }
   }
 }
+/* ---- Added ---- */
+.dialog-content {
+  max-width: none;
+}
+
+.form-row-3 {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  gap: 16px;
+}
+
+.task-item-card .task-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.catalog-field {
+  flex: 1;
+}
+
+.task-card-tools {
+  display: flex;
+  padding-top: 4px;
+}
+
+.task-item-card .task-metrics-row {
+  display: grid !important;
+  grid-template-columns: 1fr 1.3fr 1fr auto;
+  gap: 12px;
+  align-items: start;
+}
+
+.line-total {
+  min-width: 100px;
+  padding-top: 16px;
+  text-align: right;
+  font-weight: 700;
+  color: var(--slate-800);
+}
+
+.offline-note {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  color: #92400e;
+}
+
+.dialog-actions {
+  display: flex;
+  padding: 8px 24px 16px !important;
+}
+
+.spacer {
+  flex: 1;
+}
+
+@media (max-width: 700px) {
+  .form-row-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .task-item-card .task-metrics-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}

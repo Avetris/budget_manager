@@ -1,0 +1,95 @@
+.dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 16px 16px 0 0;
+
+  h2 {
+    margin-bottom: 0 !important;
+  }
+}
+
+.dialog-subtitle {
+  margin: 0 24px;
+  color: var(--slate-500);
+  font-size: 0.85rem;
+}
+
+.hint {
+  color: var(--slate-500);
+  font-size: 0.8rem;
+  margin: 0 0 12px;
+}
+
+.center,
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 32px 0;
+  color: var(--slate-400);
+
+  mat-icon {
+    font-size: 40px;
+    width: 40px;
+    height: 40px;
+  }
+}
+
+.version-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.version-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--slate-200);
+  border-radius: 10px;
+  background: var(--slate-50);
+}
+
+.version-badge {
+  font-weight: 700;
+  font-size: 0.8rem;
+  color: var(--primary-700);
+  background: var(--primary-100);
+  border-radius: 8px;
+  padding: 4px 8px;
+  min-width: 36px;
+  text-align: center;
+}
+
+.version-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.version-date {
+  font-weight: 600;
+  color: var(--slate-800);
+}
+
+.version-meta {
+  font-size: 0.8rem;
+  color: var(--slate-500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.version-actions {
+  display: flex;
+}
+
+.delete-btn {
+  color: #dc2626;
+}

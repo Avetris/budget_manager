@@ -1,20 +1,23 @@
 import { inject, Injectable } from '@angular/core';
 import { Auth, authState, signInWithEmailAndPassword, signOut, UserCredential } from '@angular/fire/auth';
 import { CanActivateFn, Router } from '@angular/router';
-import { map } from 'rxjs';
+import { map, take } from 'rxjs';
 
-export const authGuard: CanActivateFn = (route, state) => {
-  const auth = inject(Auth)
-  const router = inject(Router)
-
+export const authGuard: CanActivateFn = () => {
+  const auth = inject(Auth);
+  const router = inject(Router);
   return authState(auth).pipe(
-    map(user => {
-      if(user) {
-        return true;
-      } else {
-        return router.createUrlTree(['/login'])
-      }
-    })
+    take(1),
+    map(user => (user ? true : router.createUrlTree(['/login'])))
+  );
+};
+
+export const loginGuard: CanActivateFn = () => {
+  const auth = inject(Auth);
+  const router = inject(Router);
+  return authState(auth).pipe(
+    take(1),
+    map(user => (user ? router.createUrlTree(['/']) : true))
   );
 };
 
@@ -22,21 +25,23 @@ export const authGuard: CanActivateFn = (route, state) => {
 export class AuthService {
   private auth = inject(Auth);
 
-  user$ = authState(this.auth);
+  readonly user$ = authState(this.auth);
 
-  isLoggedIn$ = authState(this.auth).pipe(
-    map(user => !!user)
-  );
-
-  geCurrentUser() {
-    return this.auth.currentUser
+  currentUser() {
+    return this.auth.currentUser;
   }
 
-  async login(email: string, password: string) : Promise<UserCredential> {
+  login(email: string, password: string): Promise<UserCredential> {
     return signInWithEmailAndPassword(this.auth, email, password);
   }
 
-  async logout() {
-    return signOut(this.auth);
+  /**
+   * Signs out and reloads the app so every in-memory cache from the previous user is gone.
+   * The Firestore local cache is kept: rules still protect the server and the next login
+   * of the same user starts from it.
+   */
+  async logout(): Promise<void> {
+    await signOut(this.auth);
+    window.location.assign('/login');
   }
-} 
+}

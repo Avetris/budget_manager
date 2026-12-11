@@ -1,19 +1,76 @@
 rules_version = '2';
+
+// Data layout
+//   user/{uid}                                   { companyId?, isAdmin, email }
+//   user_temp/{email}                            invitation, claimed on first login
+//   companies/{companyId}                        company profile
+//   companies/{companyId}/catalog/{tasks|clients} { items: { [id]: item } }
+//   companies/{companyId}/budgets/{budgetId}     budget (soft delete: deleted = true)
+//   companies/{companyId}/budgets/{budgetId}/versions/{versionId}   frozen snapshot
+//   deleted_images/{id}                          queue for a future Cloudinary cleanup job
+//
+// Note: each request that calls get()/exists() on the user document is billed one
+// extra read (cached within the request). Custom auth claims would avoid it, but they
+// need the Admin SDK (Cloud Functions or a script).
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Solo permite leer y escribir si el usuario está autenticado
-    // (Asumiendo que activarás Firebase Auth después)
-    match /facturas/{facturaId} {
-      allow read, write: if request.auth != null;
+
+    function signedIn() {
+      return request.auth != null;
     }
-    
-    // O si es solo para ti y no quieres login ahora, 
-    // puedes restringirlo por una "llave" simple en los datos o dejarlo cerrado:
-    //match /{document=**} {
-    //  allow read, write: if false; // Nadie puede tocar nada por fuera de las reglas
-    //}
-    match /{document=**} {
-      allow read, write: if true; // Nadie puede tocar nada por fuera de las reglas
+
+    function profile() {
+      return get(/databases/$(database)/documents/user/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return signedIn() && profile().get('isAdmin', false) == true;
+    }
+
+    function inCompany(companyId) {
+      return signedIn() && (profile().get('companyId', '') == companyId || profile().get('isAdmin', false) == true);
+    }
+
+    match /user/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      // First login: a user may only copy the invitation an admin prepared for their email.
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data == get(/databases/$(database)/documents/user_temp/$(request.auth.token.email)).data;
+      allow update, delete, list: if isAdmin();
+    }
+
+    match /user_temp/{email} {
+      allow get, delete: if signedIn() && request.auth.token.email == email;
+      allow list, create, update: if isAdmin();
+    }
+
+    match /companies/{companyId} {
+      allow get, update: if inCompany(companyId);
+      allow list, create, delete: if isAdmin();
+
+      match /catalog/{catalogId} {
+        allow read, write: if inCompany(companyId) && catalogId in ['tasks', 'clients'];
+      }
+
+      match /budgets/{budgetId} {
+        allow read: if inCompany(companyId);
+        allow create, update: if inCompany(companyId) && request.resource.data.companyId == companyId;
+        // Budgets are soft-deleted so other devices notice; hard deletes are admin only.
+        allow delete: if isAdmin();
+
+        match /versions/{versionId} {
+          allow read, delete: if inCompany(companyId);
+          allow create: if inCompany(companyId);
+          // Snapshots are immutable.
+          allow update: if false;
+        }
+      }
+    }
+
+    match /deleted_images/{id} {
+      allow create: if inCompany(request.resource.data.companyId);
+      allow read, delete: if isAdmin();
     }
   }
 }

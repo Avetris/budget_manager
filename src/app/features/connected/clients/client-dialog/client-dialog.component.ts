@@ -11,7 +11,7 @@ import { TranslocoModule } from '@jsverse/transloco';
 
 import { Client } from '@core/models/client.model';
 import { ClientService } from '@core/services/client.service';
-import { CompanyService } from '@core/services/company.service';
+import { NotifyService } from '@core/services/notify.service';
 
 @Component({
     selector: 'app-client-dialog',
@@ -34,7 +34,7 @@ export class ClientDialogComponent implements OnInit {
     private fb = inject(FormBuilder).nonNullable;
     private dialogRef = inject(MatDialogRef<ClientDialogComponent>);
     private clientService = inject(ClientService);
-    private companyService = inject(CompanyService);
+    private notify = inject(NotifyService);
 
     public data = inject<Client | null>(MAT_DIALOG_DATA, { optional: true });
 
@@ -57,51 +57,32 @@ export class ClientDialogComponent implements OnInit {
                 isCompany: this.data.isCompany ?? false,
                 name: this.data.name,
                 nif: this.data.nif,
-                address: this.data.address,
+                address: this.data.address ?? '',
                 phone: this.data.phone ?? '',
                 email: this.data.email ?? ''
             });
         }
     }
 
-    async onSave(): Promise<void> {
+    onSave(): void {
         if (this.form.invalid) {
             this.form.markAllAsTouched();
             return;
         }
-
-        this.isSaving = true;
-        const formValue = this.form.getRawValue();
-        const activeCompanyId = this.companyService.activeCompany()?.id;
-
-        if (!activeCompanyId) {
-            this.isSaving = false;
-            return;
-        }
-
+        const v = this.form.getRawValue();
         try {
-            if (this.isEditing && this.data?.id) {
-                // Actualizar cliente existente
-                const updatedClient: Client = {
-                    ...this.data,
-                    ...formValue,
-                    companyId: activeCompanyId
-                };
-                await this.clientService.updateClient(updatedClient);
-            } else {
-                // Crear nuevo cliente
-                const newClient: Omit<Client, 'id'> = {
-                    ...formValue,
-                    companyId: activeCompanyId
-                };
-                await this.clientService.createClient(newClient);
-            }
-
-            this.dialogRef.close(true);
+            const saved = this.clientService.save({
+                id: this.data?.id,
+                isCompany: v.isCompany,
+                name: v.name.trim(),
+                nif: v.nif.trim().toUpperCase(),
+                address: v.address.trim(),
+                phone: v.phone.trim(),
+                email: v.email.trim(),
+            });
+            this.dialogRef.close(saved);
         } catch (error) {
-            console.error('Error saving client:', error);
-        } finally {
-            this.isSaving = false;
+            this.notify.error('errors.save', error);
         }
     }
 

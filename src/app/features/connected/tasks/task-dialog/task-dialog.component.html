@@ -35,11 +35,9 @@
         <mat-form-field appearance="outline" class="unit-field">
             <mat-label>{{ 'tasks.unit' | transloco }}</mat-label>
             <mat-select formControlName="unit">
-                <mat-option value="ud">{{ 'tasks.units.ud' | transloco }} (Ud.)</mat-option>
-                <mat-option value="h">{{ 'tasks.units.h' | transloco }} (h)</mat-option>
-                <mat-option value="m2">{{ 'tasks.units.m2' | transloco }} (m²)</mat-option>
-                <mat-option value="m">{{ 'tasks.units.m' | transloco }} (m)</mat-option>
-                <mat-option value="global">{{ 'tasks.units.global' | transloco }}</mat-option>
+                @for (u of units; track u) {
+                <mat-option [value]="u">{{ 'tasks.units.' + u | transloco }}</mat-option>
+                }
             </mat-select>
         </mat-form-field>
 
@@ -48,9 +46,6 @@
             <mat-label>{{ 'tasks.description' | transloco }}</mat-label>
             <textarea matInput formControlName="description" rows="4"
                 [placeholder]="'tasks.description_placeholder' | transloco"></textarea>
-            @if (form.get('description')?.hasError('required')) {
-            <mat-error>{{ 'validations.required' | transloco }}</mat-error>
-            }
         </mat-form-field>
 
     </form>
