@@ -1,0 +1,57 @@
+<div class="dialog-header">
+  <div>
+    <h2 mat-dialog-title>{{ 'versions.title' | transloco }}</h2>
+    <p class="dialog-subtitle">{{ budget.number }} · {{ budget.client.name }}</p>
+  </div>
+  <button mat-icon-button mat-dialog-close [attr.aria-label]="'generic.close' | transloco">
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
+<mat-dialog-content>
+  <p class="hint">{{ 'versions.hint' | transloco }}</p>
+
+  @if (loading()) {
+  <div class="center"><mat-spinner diameter="32"></mat-spinner></div>
+  } @else if (versions().length === 0) {
+  <div class="empty">
+    <mat-icon>history</mat-icon>
+    <p>{{ 'versions.empty' | transloco }}</p>
+  </div>
+  } @else {
+  <ul class="version-list">
+    @for (v of versions(); track v.id) {
+    <li class="version-item">
+      <div class="version-badge">v{{ v.version }}</div>
+      <div class="version-info">
+        <span class="version-date">{{ v.createdAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+        <span class="version-meta">
+          {{ v.budget.total | currency: 'EUR' : 'symbol' : '1.2-2' }}
+          · {{ 'budgets.status.' + v.budget.status | transloco }}
+          @if (v.createdBy) { · {{ v.createdBy }} }
+        </span>
+      </div>
+      <div class="version-actions">
+        <button mat-icon-button [matTooltip]="'versions.view' | transloco" (click)="pdf.openVersion(v, 'open')">
+          <mat-icon>visibility</mat-icon>
+        </button>
+        <button mat-icon-button [matTooltip]="'versions.download' | transloco" (click)="pdf.openVersion(v, 'download')">
+          <mat-icon>download</mat-icon>
+        </button>
+        <button mat-icon-button class="delete-btn" [matTooltip]="'generic.delete' | transloco" (click)="remove(v)">
+          <mat-icon>delete_outline</mat-icon>
+        </button>
+      </div>
+    </li>
+    }
+  </ul>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close>{{ 'generic.close' | transloco }}</button>
+  <button mat-flat-button color="primary" (click)="saveNew()">
+    <mat-icon>save</mat-icon>
+    {{ 'versions.save_new' | transloco }}
+  </button>
+</mat-dialog-actions>

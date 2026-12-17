@@ -1,0 +1,9 @@
+{
+  "name": "budgets-manager-scripts",
+  "private": true,
+  "description": "Maintenance scripts (claims sync, Cloudinary cleanup, backups). Install with: npm ci --prefix scripts",
+  "type": "module",
+  "dependencies": {
+    "firebase-admin": "^14.7.0"
+  }
+}

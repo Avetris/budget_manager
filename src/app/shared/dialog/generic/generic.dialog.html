@@ -1,0 +1,10 @@
+<h2 mat-dialog-title>{{ data.title | transloco: data.params }}</h2>
+<mat-dialog-content>
+  <p>{{ data.message | transloco: data.params }}</p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton [mat-dialog-close]="false">{{ 'generic.cancel' | transloco }}</button>
+  <button matButton="filled" [class.danger-btn]="data.danger" [mat-dialog-close]="true" cdkFocusInitial>
+    {{ (data.confirm ?? 'generic.accept') | transloco }}
+  </button>
+</mat-dialog-actions>

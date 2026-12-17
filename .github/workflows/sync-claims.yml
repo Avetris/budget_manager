@@ -1,0 +1,35 @@
+# Copies each user's access (user/{uid}) into Firebase Auth custom claims, so the
+# Firestore rules do not need an extra read per request. See scripts/sync-claims.mjs.
+# Run it by hand (Actions > Sync user claims > Run workflow) right after removing a
+# user's access or changing their company, so the change applies at once.
+#
+# Secret FIREBASE_ADMIN_SERVICE_ACCOUNT: JSON key of a service account with the roles
+#   Firebase Authentication Admin and Cloud Datastore User.
+name: Sync user claims
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+concurrency:
+  group: sync-claims
+permissions:
+  contents: read
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripts/package-lock.json
+      - run: npm ci --prefix scripts
+      - name: Sync claims
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_ADMIN_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: budgetsmanager
+        run: |
+          printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" node scripts/sync-claims.mjs
+          rm -f "$RUNNER_TEMP/sa.json"

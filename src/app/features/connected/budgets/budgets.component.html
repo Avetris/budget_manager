@@ -1,0 +1,226 @@
+<div class="placeholder-dashboard animate-fade-in">
+  <div class="dashboard-header-bar">
+    <div class="dashboard-title-group">
+      <h2 class="dashboard-title">{{ 'tabs.budgets' | transloco }}</h2>
+      <span class="results-badge">
+        {{ 'generic.items' | transloco: { items: filteredBudgets().length } }}
+      </span>
+    </div>
+
+    <button mat-raised-button color="primary" class="create-btn" (click)="openCreateBudgetModal()">
+      <mat-icon>add</mat-icon>
+      <span>{{ 'budgets.actions.add' | transloco }}</span>
+    </button>
+  </div>
+
+  @if (!budgetService.initialized()) {
+  <div class="loading-container">
+    <mat-spinner diameter="40"></mat-spinner>
+  </div>
+  } @else if (budgetService.budgets().length > 0) {
+
+  <div class="summary-cards">
+    @for (s of statuses; track s) {
+    <button type="button" class="summary-card" [ngClass]="getStatusClass(s)" [class.active]="statusFilter() === s"
+      (click)="statusFilter.set(statusFilter() === s ? '' : s)">
+      <span class="summary-label">{{ 'budgets.status.' + s | transloco }}</span>
+      <span class="summary-value">{{ summary()[s] | currency: 'EUR' : 'symbol' : '1.0-0' }}</span>
+    </button>
+    }
+  </div>
+
+  <div class="filter-toolbar">
+    <mat-form-field appearance="outline" class="search-field">
+      <mat-icon matPrefix class="search-icon">search</mat-icon>
+      <input matInput [placeholder]="'budgets.search_placeholder' | transloco" (input)="onSearchChange($event)" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="status-filter">
+      <mat-select [value]="statusFilter()" (selectionChange)="statusFilter.set($event.value)"
+        [placeholder]="'budgets.status.all' | transloco">
+        <mat-option value="">{{ 'budgets.status.all' | transloco }}</mat-option>
+        @for (s of statuses; track s) {
+        <mat-option [value]="s">{{ 'budgets.status.' + s | transloco }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  </div>
+
+  <div class="table-card">
+    <table mat-table [dataSource]="filteredBudgets()" multiTemplateDataRows class="custom-budgets-table">
+
+      <ng-container matColumnDef="number">
+        <th mat-header-cell *matHeaderCellDef> {{ 'budgets.number' | transloco }} </th>
+        <td mat-cell *matCellDef="let budget" class="font-bold text-slate-800">
+          {{ budget.number }}
+          @if (budget.versionCount) {
+          <span class="version-pill" [matTooltip]="'versions.count' | transloco: { count: budget.versionCount }">
+            v{{ budget.versionCount }}
+          </span>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="client">
+        <th mat-header-cell *matHeaderCellDef> {{ 'budgets.client' | transloco }} </th>
+        <td mat-cell *matCellDef="let budget" class="client-cell">{{ budget.client.name }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="date">
+        <th mat-header-cell *matHeaderCellDef> {{ 'budgets.date' | transloco }} </th>
+        <td mat-cell *matCellDef="let budget">{{ budget.date | date: 'dd/MM/yyyy' }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef> {{ 'budgets.status.label' | transloco }} </th>
+        <td mat-cell *matCellDef="let budget">
+          <button type="button" class="status-badge status-button" [ngClass]="getStatusClass(budget.status)"
+            [matMenuTriggerFor]="statusMenu" [matMenuTriggerData]="{ budget }" (click)="$event.stopPropagation()"
+            [matTooltip]="'budgets.actions.change_status' | transloco">
+            {{ 'budgets.status.' + budget.status | transloco }}
+            <mat-icon>arrow_drop_down</mat-icon>
+          </button>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="total">
+        <th mat-header-cell *matHeaderCellDef class="text-right"> {{ 'budgets.total' | transloco }} </th>
+        <td mat-cell *matCellDef="let budget" class="text-right price-cell">
+          <span class="total-badge">{{ budget.total | currency: 'EUR' : 'symbol' : '1.2-2' }}</span>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef class="text-right"> {{ 'generic.actions' | transloco }} </th>
+        <td mat-cell *matCellDef="let budget" class="text-right actions-cell" (click)="$event.stopPropagation()">
+          <button mat-icon-button class="action-btn" [matTooltip]="'budgets.actions.edit' | transloco"
+            (click)="openEditBudgetModal(budget)">
+            <mat-icon>edit</mat-icon>
+          </button>
+          <button mat-icon-button class="action-btn" [matTooltip]="'budgets.actions.pdf' | transloco"
+            [matMenuTriggerFor]="pdfMenu" [matMenuTriggerData]="{ budget }">
+            <mat-icon>picture_as_pdf</mat-icon>
+          </button>
+          <button mat-icon-button class="action-btn" [matTooltip]="'generic.more' | transloco"
+            [matMenuTriggerFor]="moreMenu" [matMenuTriggerData]="{ budget }">
+            <mat-icon>more_vert</mat-icon>
+          </button>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="expandedDetail">
+        <td mat-cell *matCellDef="let budget" [attr.colspan]="displayedColumns.length">
+          <div class="budget-detail-wrapper" [class.expanded]="budget.id === expandedId()">
+            @if (budget.id === expandedId()) {
+            <div class="budget-detail-content">
+              <h4 class="detail-title">{{ 'budgets.breakdown_title' | transloco }}</h4>
+
+              @for (group of budget.groups; track $index) {
+              <div class="detail-section">
+                <h5 class="section-subtitle group-subtitle">{{ group.name }}</h5>
+                <ul class="task-preview-list">
+                  @for (t of group.tasks; track $index) {
+                  <li>
+                    <span class="task-name">{{ t.count }} {{ 'tasks.units_short.' + (t.unit || 'ud') | transloco }} · {{ t.title }}</span>
+                    <span class="task-subtotal">{{ t.price * t.count | currency: 'EUR' : 'symbol' : '1.2-2' }}</span>
+                  </li>
+                  }
+                </ul>
+              </div>
+              }
+
+              @if (budget.ungroupedTasks?.length) {
+              <div class="detail-section">
+                <h5 class="section-subtitle">{{ 'budgets.ungrouped_tasks' | transloco }}</h5>
+                <ul class="task-preview-list">
+                  @for (t of budget.ungroupedTasks; track $index) {
+                  <li>
+                    <span class="task-name">{{ t.count }} {{ 'tasks.units_short.' + (t.unit || 'ud') | transloco }} · {{ t.title }}</span>
+                    <span class="task-subtotal">{{ t.price * t.count | currency: 'EUR' : 'symbol' : '1.2-2' }}</span>
+                  </li>
+                  }
+                </ul>
+              </div>
+              }
+
+              <div class="detail-totals-box">
+                <div><span>{{ 'budgets.subtotal' | transloco }}:</span>
+                  <strong>{{ budget.subtotal | currency: 'EUR' : 'symbol' : '1.2-2' }}</strong></div>
+                <div><span>{{ 'budgets.vat_amount' | transloco }} ({{ budget.vatRate }}%):</span>
+                  <strong>{{ budget.vatAmount | currency: 'EUR' : 'symbol' : '1.2-2' }}</strong></div>
+                <div class="grand-total"><span>{{ 'budgets.total' | transloco }}:</span>
+                  <strong>{{ budget.total | currency: 'EUR' : 'symbol' : '1.2-2' }}</strong></div>
+              </div>
+            </div>
+            }
+          </div>
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+      <tr mat-row *matRowDef="let row; columns: displayedColumns;" class="budget-table-row"
+        [class.expanded-row]="expandedId() === row.id" (click)="toggleExpand(row)">
+      </tr>
+      <tr mat-row *matRowDef="let row; columns: ['expandedDetail']" class="detail-row"></tr>
+
+      <tr class="mat-row" *matNoDataRow>
+        <td class="mat-cell no-data-cell" [attr.colspan]="displayedColumns.length">
+          {{ 'budgets.no_search_results' | transloco }}
+        </td>
+      </tr>
+    </table>
+  </div>
+
+  } @else {
+  <div class="empty-state-card">
+    <div class="empty-state-icon-box">
+      <mat-icon class="empty-icon">request_quote</mat-icon>
+    </div>
+    <h3 class="empty-state-title">{{ 'budgets.empty.title' | transloco }}</h3>
+    <p class="empty-state-desc">{{ 'budgets.empty.subtitle' | transloco }}</p>
+    <button mat-flat-button color="primary" class="mt-4" (click)="openCreateBudgetModal()">
+      {{ 'budgets.actions.add' | transloco }}
+    </button>
+  </div>
+  }
+</div>
+
+<mat-menu #statusMenu="matMenu">
+  <ng-template matMenuContent let-budget="budget">
+    @for (s of statuses; track s) {
+    <button mat-menu-item (click)="setStatus(budget, s)" [disabled]="budget.status === s">
+      <span class="status-dot" [ngClass]="getStatusClass(s)"></span>
+      <span>{{ 'budgets.status.' + s | transloco }}</span>
+    </button>
+    }
+  </ng-template>
+</mat-menu>
+
+<mat-menu #pdfMenu="matMenu">
+  <ng-template matMenuContent let-budget="budget">
+    <button mat-menu-item (click)="pdf.preview(budget)">
+      <mat-icon>visibility</mat-icon>
+      <span>{{ 'versions.preview' | transloco }}</span>
+    </button>
+    <button mat-menu-item (click)="pdf.saveVersion(budget)">
+      <mat-icon>save</mat-icon>
+      <span>{{ 'versions.save_new' | transloco }}</span>
+    </button>
+    <button mat-menu-item (click)="openVersions(budget)">
+      <mat-icon>history</mat-icon>
+      <span>{{ 'versions.list' | transloco: { count: budget.versionCount || 0 } }}</span>
+    </button>
+  </ng-template>
+</mat-menu>
+
+<mat-menu #moreMenu="matMenu">
+  <ng-template matMenuContent let-budget="budget">
+    <button mat-menu-item (click)="duplicate(budget)">
+      <mat-icon>content_copy</mat-icon>
+      <span>{{ 'budgets.actions.duplicate' | transloco }}</span>
+    </button>
+    <button mat-menu-item class="danger-item" (click)="delete(budget)">
+      <mat-icon>delete_outline</mat-icon>
+      <span>{{ 'budgets.actions.delete' | transloco }}</span>
+    </button>
+  </ng-template>
+</mat-menu>

@@ -1,0 +1,166 @@
+<div class="config-container">
+    <div class="page-header">
+        <div class="header-title">
+            <button mat-icon-button routerLink="/" [attr.aria-label]="'generic.back' | transloco">
+                <mat-icon>arrow_back</mat-icon>
+            </button>
+            <div>
+                <h1>{{ 'company_config.title' | transloco}}</h1>
+                <p class="subtitle">{{ 'company_config.subtitle' | transloco}}</p>
+            </div>
+        </div>
+        <div class="header-actions">
+            <button mat-button routerLink="/">{{ 'generic.cancel' | transloco }}</button>
+            <button mat-raised-button color="primary" [disabled]="form.invalid || form.pristine || isSaving()" (click)="onSave()">
+                @if (isSaving()) {
+                <mat-icon><mat-spinner diameter="18"></mat-spinner></mat-icon>
+                } @else {
+                <mat-icon>save</mat-icon>
+                }
+                {{ 'generic.save' | transloco}}
+            </button>
+        </div>
+    </div>
+
+    <form [formGroup]="form" class="config-form">
+
+        <mat-card class="form-card">
+            <mat-card-header>
+                <mat-icon mat-card-avatar>business</mat-icon>
+                <mat-card-title>{{ 'company_config.info.title' | transloco}}</mat-card-title>
+                <mat-card-subtitle>{{ 'company_config.info.subtitle' | transloco}}</mat-card-subtitle>
+            </mat-card-header>
+            <mat-card-content class="grid-layout">
+                <mat-form-field appearance="outline" class="col-span-2">
+                    <mat-label>{{ 'company_config.info.name' | transloco}}</mat-label>
+                    <input matInput formControlName="name" [placeholder]="'company_config.info.name_placeholder' | transloco" />
+                    <mat-icon matSuffix>store</mat-icon>
+                </mat-form-field>
+
+                <div class="col-span-2 logo-row">
+                    <div class="logo-preview">
+                        @if (form.controls.icon.value) {
+                        <img [src]="form.controls.icon.value" alt="" />
+                        } @else {
+                        <mat-icon>image</mat-icon>
+                        }
+                    </div>
+                    <div class="logo-text">
+                        <strong>{{ 'company_config.info.logo' | transloco }}</strong>
+                        <span>{{ 'company_config.info.logo_hint' | transloco }}</span>
+                    </div>
+                    <input type="file" #logoInput accept="image/*" hidden (change)="onLogoSelected($event)" />
+                    <button mat-stroked-button type="button" (click)="logoInput.click()"
+                        [disabled]="uploadingLogo() || !network.online()">
+                        @if (uploadingLogo()) {
+                        <mat-spinner diameter="18"></mat-spinner>
+                        } @else {
+                        <mat-icon>upload</mat-icon>
+                        }
+                        {{ 'company_config.info.logo_upload' | transloco }}
+                    </button>
+                    @if (form.controls.icon.value) {
+                    <button mat-icon-button type="button" (click)="form.patchValue({ icon: '' }); form.markAsDirty()"
+                        [attr.aria-label]="'generic.delete' | transloco">
+                        <mat-icon>delete_outline</mat-icon>
+                    </button>
+                    }
+                </div>
+
+                <mat-form-field appearance="outline">
+                    <mat-label>{{ 'company_config.info.nif' | transloco}}</mat-label>
+                    <input matInput formControlName="nif" placeholder="B75860262" />
+                    <mat-icon matSuffix>badge</mat-icon>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline">
+                    <mat-label>{{ 'company_config.info.phone' | transloco}}</mat-label>
+                    <input matInput formControlName="phone" placeholder="944 00 00 00" />
+                    <mat-icon matSuffix>phone</mat-icon>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline">
+                    <mat-label>{{ 'company_config.info.email' | transloco}}</mat-label>
+                    <input matInput formControlName="email" type="email" placeholder="contact@avetris.com" />
+                    <mat-icon matSuffix>email</mat-icon>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline">
+                    <mat-label>{{ 'company_config.info.web' | transloco}}</mat-label>
+                    <input matInput formControlName="web" placeholder="www.avetris.com" />
+                    <mat-icon matSuffix>language</mat-icon>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline" class="col-span-2">
+                    <mat-label>{{ 'company_config.info.street' | transloco}}</mat-label>
+                    <input matInput formControlName="street" placeholder="C/ Sabino, 10." />
+                    <mat-icon matSuffix>location_on</mat-icon>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline" class="col-span-2">
+                    <mat-label>{{ 'company_config.info.city' | transloco}}</mat-label>
+                    <input matInput formControlName="city" placeholder="48980 Santurtzi (Bizkaia)" />
+                    <mat-icon matSuffix>map</mat-icon>
+                </mat-form-field>
+            </mat-card-content>
+        </mat-card>
+
+        <mat-card class="form-card">
+            <mat-card-header>
+                <mat-icon mat-card-avatar>view_day</mat-icon>
+                <mat-card-title>{{ 'company_config.header.title' | transloco}}</mat-card-title>
+                <mat-card-subtitle>{{ 'company_config.header.subtitle' | transloco}}</mat-card-subtitle>
+            </mat-card-header>
+            <mat-card-content class="header-list-container">
+                <div formArrayName="header" class="header-items-list">
+                    @for (control of headerControls; track $index) {
+                    <div class="header-item-row">
+                        <mat-form-field appearance="outline" class="full-width">
+                            <mat-label>{{ 'company_config.header.line' | transloco: {line: $index + 1} }}</mat-label>
+                            <input matInput [formControlName]="$index"
+                                [placeholder]="'company_config.header.line_placeholder' | transloco" />
+                        </mat-form-field>
+                        <button mat-icon-button color="warn" type="button" (click)="removeHeaderLine($index)"
+                            [attr.aria-label]="'generic.delete' | transloco">
+                            <mat-icon>delete_outline</mat-icon>
+                        </button>
+                    </div>
+                    }
+                </div>
+                <button mat-stroked-button color="primary" type="button" class="add-line-btn" (click)="addHeaderLine()">
+                    <mat-icon>add</mat-icon> {{ 'company_config.header.add' | transloco}}</button>
+            </mat-card-content>
+        </mat-card>
+
+        <mat-card class="form-card">
+            <mat-card-header>
+                <mat-icon mat-card-avatar>gavel</mat-icon>
+                <mat-card-title>{{ 'company_config.legal.title' | transloco}}</mat-card-title>
+                <mat-card-subtitle>{{ 'company_config.legal.subtitle' | transloco}}</mat-card-subtitle>
+            </mat-card-header>
+            <mat-card-content>
+                <mat-form-field appearance="outline" class="full-width">
+                    <mat-label>{{ 'company_config.legal.terms' | transloco}}</mat-label>
+                    <textarea matInput formControlName="conditions" rows="10"
+                        [placeholder]="'company_config.legal.terms_placeholder' | transloco"></textarea>
+                </mat-form-field>
+            </mat-card-content>
+        </mat-card>
+
+        <mat-card class="form-card">
+            <mat-card-header>
+                <mat-icon mat-card-avatar>verified_user</mat-icon>
+                <mat-card-title>{{ 'company_config.garanty.title' | transloco}}</mat-card-title>
+                <mat-card-subtitle>{{ 'company_config.garanty.subtitle' | transloco}}</mat-card-subtitle>
+            </mat-card-header>
+            <mat-card-content>
+                <mat-form-field appearance="outline" class="full-width">
+                    <mat-label>{{ 'company_config.garanty.clause' | transloco}}</mat-label>
+                    <textarea matInput formControlName="garanty" rows="6"
+                        [placeholder]="'company_config.garanty.clause_placeholder' | transloco"></textarea>
+                </mat-form-field>
+            </mat-card-content>
+        </mat-card>
+
+    </form>
+</div>
