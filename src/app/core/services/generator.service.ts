@@ -3,6 +3,7 @@ import { BudgetContent, BudgetTask } from '@core/models/budget.model';
 import { Client } from '@core/models/client.model';
 import { Company } from '@core/models/company.model';
 import { TranslocoService } from '@jsverse/transloco';
+import { cloudinaryResized } from '@utils/budget-math';
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 
 export interface PdfSource {
@@ -306,18 +307,12 @@ export class GeneratorService {
     return new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: true }).format(amount || 0);
   }
 
-  /** Asks Cloudinary for an already reduced image, so less data is downloaded and cached. */
-  private cloudinaryUrl(url: string, maxSide: number): string {
-    if (!url.includes('res.cloudinary.com') || !url.includes('/upload/')) return url;
-    return url.replace('/upload/', `/upload/c_limit,w_${maxSide},h_${maxSide},q_auto/`);
-  }
-
   /**
    * Downloads with fetch (so the service worker can serve it offline), downsizes, and
    * re-encodes it. Photos as JPEG keep the PDF small; full-size PNG made it huge.
    */
   private async loadImage(url: string, maxSide: number, type: 'image/jpeg' | 'image/png'): Promise<string> {
-    const response = await fetch(this.cloudinaryUrl(url, maxSide), { mode: 'cors' });
+    const response = await fetch(cloudinaryResized(url, maxSide), { mode: 'cors' });
     if (!response.ok) throw new Error(`Image ${url} returned ${response.status}`);
     const bitmap = await createImageBitmap(await response.blob());
     const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));

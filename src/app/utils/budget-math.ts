@@ -42,6 +42,15 @@ export function nextBudgetNumber(existing: string[], date = new Date()): string 
 }
 
 /**
+ * Asks Cloudinary for a reduced copy (longest side at most `maxSide` px), so less data is
+ * downloaded and cached. Other URLs are returned unchanged.
+ */
+export function cloudinaryResized(url: string, maxSide: number): string {
+  if (!url.includes('res.cloudinary.com') || !url.includes('/upload/')) return url;
+  return url.replace('/upload/', `/upload/c_limit,w_${maxSide},h_${maxSide},q_auto/`);
+}
+
+/**
  * Cloudinary public id of an uploaded asset URL, e.g.
  * https://res.cloudinary.com/x/image/upload/v123/folder/abc.jpg -> folder/abc
  */

@@ -1,4 +1,5 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { cloudinaryResized } from '@utils/budget-math';
 import { DatePipe } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -50,6 +51,16 @@ export class ContentComponent {
   readonly budgetService = inject(BudgetService);
   private taskService = inject(TaskService);
   private clientService = inject(ClientService);
+
+  /** A logo that failed to load (offline and not cached yet, or deleted): show the icon instead. */
+  readonly brokenLogo = signal<string | null>(null);
+
+  /** Small copy of the active company's logo (96 px covers 48 px badges on 2x screens). */
+  readonly logoUrl = computed(() => {
+    const icon = this.companyService.activeCompany()?.icon;
+    const url = icon ? cloudinaryResized(icon, 96) : null;
+    return url && url !== this.brokenLogo() ? url : null;
+  });
 
   readonly loadingWorkspace = computed(
     () =>

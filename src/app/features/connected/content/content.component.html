@@ -1,8 +1,12 @@
 <div class="main-workspace-container">
   <header class="app-header-toolbar">
     <div class="brand-container">
-      <div class="brand-badge">
+      <div class="brand-badge" [class.has-logo]="logoUrl()">
+        @if (logoUrl(); as url) {
+        <img [src]="url" [alt]="companyService.activeCompany()?.name" (error)="brokenLogo.set(url)" />
+        } @else {
         <mat-icon class="brand-icon">receipt_long</mat-icon>
+        }
       </div>
       @if (companyService.companies().length > 1) {
       <mat-form-field appearance="fill" class="header-company-select">
