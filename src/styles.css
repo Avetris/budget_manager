@@ -188,6 +188,13 @@ input[type=number] {
   background-color: #f1f5f9 !important;
 }
 
+/* Material cells use text-overflow: ellipsis. Firefox applies it to the ligature text inside
+   icon buttons (e.g. "delete_outline" is wider than its 24px box) and draws "…" instead of the icon.
+   Cells that want an ellipsis (e.g. .address-cell) set it themselves. */
+td.mat-mdc-cell {
+  text-overflow: clip;
+}
+
 .mat-mdc-cell {
   color: var(--slate-700) !important;
   font-size: 0.925rem !important;
