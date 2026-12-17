@@ -1,0 +1,166 @@
+<div class="admin-container">
+  <div class="page-header">
+    <div class="header-title">
+      <button mat-icon-button routerLink="/" [attr.aria-label]="'generic.back' | transloco">
+        <mat-icon>arrow_back</mat-icon>
+      </button>
+      <div>
+        <h1>{{ 'admin.title' | transloco }}</h1>
+        <p class="subtitle">{{ 'admin.subtitle' | transloco }}</p>
+      </div>
+    </div>
+    <button mat-stroked-button (click)="reload()" [disabled]="admin.loading() || !network.online()">
+      <mat-icon>refresh</mat-icon> {{ 'admin.reload' | transloco }}
+    </button>
+  </div>
+
+  @if (!network.online()) {
+  <div class="notice warn">
+    <mat-icon>cloud_off</mat-icon>
+    <span>{{ 'admin.offline' | transloco }}</span>
+  </div>
+  }
+
+  <!-- Companies -->
+  <mat-card class="section-card">
+    <mat-card-header>
+      <mat-icon mat-card-avatar>apartment</mat-icon>
+      <mat-card-title>{{ 'admin.companies' | transloco }}</mat-card-title>
+      <mat-card-subtitle>{{ 'admin.companies_hint' | transloco }}</mat-card-subtitle>
+    </mat-card-header>
+    <mat-card-content>
+      <ul class="row-list">
+        @for (company of companyService.companies(); track company.id) {
+        <li class="row">
+          <div class="row-main">
+            <strong>{{ company.name }}</strong>
+            <span class="muted">{{ company.nif }} · {{ 'admin.users_count' | transloco: { count: usersPerCompany().get(company.id) ?? 0 } }}</span>
+          </div>
+          @if (company.id === companyService.activeCompany()?.id) {
+          <span class="active-chip">{{ 'admin.active' | transloco }}</span>
+          }
+          <button mat-icon-button (click)="openCompany(company.id, true)"
+            [matTooltip]="'company_config.title' | transloco" [attr.aria-label]="'company_config.title' | transloco">
+            <mat-icon>settings</mat-icon>
+          </button>
+          <button mat-icon-button (click)="openCompany(company.id)"
+            [matTooltip]="'admin.open' | transloco" [attr.aria-label]="'admin.open' | transloco">
+            <mat-icon>arrow_forward</mat-icon>
+          </button>
+        </li>
+        } @empty {
+        <li class="empty">{{ 'admin.no_companies' | transloco }}</li>
+        }
+      </ul>
+
+      <form class="inline-form" [formGroup]="companyForm" #companyDir="ngForm" (ngSubmit)="createCompany(companyDir)">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'company_config.info.name' | transloco }}</mat-label>
+          <input matInput formControlName="name" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'company_config.info.nif' | transloco }}</mat-label>
+          <input matInput formControlName="nif" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'company_config.info.email' | transloco }}</mat-label>
+          <input matInput type="email" formControlName="email" />
+        </mat-form-field>
+        <button mat-flat-button color="primary" type="submit"
+          [disabled]="companyForm.invalid || busy() || !network.online()">
+          <mat-icon>add_business</mat-icon> {{ 'admin.create_company' | transloco }}
+        </button>
+      </form>
+    </mat-card-content>
+  </mat-card>
+
+  <!-- Users -->
+  <mat-card class="section-card">
+    <mat-card-header>
+      <mat-icon mat-card-avatar>group</mat-icon>
+      <mat-card-title>{{ 'admin.users' | transloco }}</mat-card-title>
+      <mat-card-subtitle>{{ 'admin.users_hint' | transloco }}</mat-card-subtitle>
+    </mat-card-header>
+    <mat-card-content>
+      <div class="notice">
+        <mat-icon>schedule</mat-icon>
+        <span>
+          {{ 'admin.sync_notice' | transloco }}
+          <a [href]="syncUrl" target="_blank" rel="noopener">{{ 'admin.sync_now' | transloco }}</a>
+        </span>
+      </div>
+
+      @if (admin.loading()) {
+      <div class="loading"><mat-spinner diameter="32"></mat-spinner></div>
+      } @else {
+      <ul class="row-list">
+        @for (user of admin.users(); track user.id) {
+        <li class="row">
+          <div class="row-main">
+            <strong>{{ user.email }}</strong>
+            @if (isMe(user)) { <span class="muted">{{ 'admin.you' | transloco }}</span> }
+          </div>
+          <mat-form-field appearance="outline" class="access-select" subscriptSizing="dynamic">
+            <mat-select [value]="user.isAdmin ? ALL : user.companyId" [disabled]="isMe(user) || busy() || !network.online()"
+              (selectionChange)="changeAccess(user, $event.value)" [attr.aria-label]="'admin.access' | transloco">
+              <mat-option [value]="ALL">{{ 'admin.all_companies' | transloco }}</mat-option>
+              @for (company of companyService.companies(); track company.id) {
+              <mat-option [value]="company.id">{{ company.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <button mat-icon-button class="danger" (click)="removeUser(user)"
+            [disabled]="isMe(user) || busy() || !network.online()"
+            [matTooltip]="'admin.remove' | transloco" [attr.aria-label]="'admin.remove' | transloco">
+            <mat-icon>person_remove</mat-icon>
+          </button>
+        </li>
+        } @empty {
+        <li class="empty">{{ 'admin.no_users' | transloco }}</li>
+        }
+      </ul>
+
+      <h3 class="list-title">{{ 'admin.invitations' | transloco }}</h3>
+      <ul class="row-list">
+        @for (inv of admin.invitations(); track inv.email) {
+        <li class="row">
+          <div class="row-main">
+            <strong>{{ inv.email }}</strong>
+            <span class="muted">{{ inv.isAdmin ? ('admin.all_companies' | transloco) : companyName(inv.companyId) }}</span>
+          </div>
+          <span class="pending-chip">{{ 'admin.pending' | transloco }}</span>
+          <button mat-icon-button class="danger" (click)="cancelInvitation(inv.email)"
+            [disabled]="busy() || !network.online()"
+            [matTooltip]="'admin.cancel_invite' | transloco" [attr.aria-label]="'admin.cancel_invite' | transloco">
+            <mat-icon>close</mat-icon>
+          </button>
+        </li>
+        } @empty {
+        <li class="empty">{{ 'admin.no_invitations' | transloco }}</li>
+        }
+      </ul>
+      }
+
+      <form class="inline-form" [formGroup]="inviteForm" #inviteDir="ngForm" (ngSubmit)="invite(inviteDir)">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'admin.email' | transloco }}</mat-label>
+          <input matInput type="email" formControlName="email" autocomplete="off" />
+          <mat-hint>{{ 'admin.invite_hint' | transloco }}</mat-hint>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'admin.access' | transloco }}</mat-label>
+          <mat-select formControlName="company">
+            @for (company of companyService.companies(); track company.id) {
+            <mat-option [value]="company.id">{{ company.name }}</mat-option>
+            }
+            <mat-option [value]="ALL">{{ 'admin.all_companies' | transloco }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <button mat-flat-button color="primary" type="submit"
+          [disabled]="inviteForm.invalid || busy() || !network.online()">
+          <mat-icon>person_add</mat-icon> {{ 'admin.invite' | transloco }}
+        </button>
+      </form>
+    </mat-card-content>
+  </mat-card>
+</div>

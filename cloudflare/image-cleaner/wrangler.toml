@@ -1,0 +1,15 @@
+# Cloudflare Worker that deletes unused budget images from Cloudinary.
+# Deploy:  npx wrangler@4 deploy
+# Secret:  npx wrangler@4 secret put CLOUDINARY_API_SECRET
+name = "budget-image-cleaner"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "budgetsmanager"
+CLOUDINARY_CLOUD_NAME = "avetrisbm"
+# Public key from Cloudinary console > Settings > API Keys (the secret goes in a secret).
+CLOUDINARY_API_KEY = "GkRkNdr11-miSSVowqXCWbE7rS4"
+IMAGE_FOLDER = "budget_manager"
+# Sites allowed to call the Worker (comma separated, no trailing slash).
+ALLOWED_ORIGINS = "https://budgetsmanager.web.app,https://budgetsmanager.firebaseapp.com,http://localhost:4200"

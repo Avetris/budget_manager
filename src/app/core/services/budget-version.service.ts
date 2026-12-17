@@ -1,5 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   doc,
   Firestore,
@@ -19,6 +21,7 @@ import { AuthService } from './auth.service';
 import { BudgetService } from './budget.service';
 import { commitInBackground, toMillis } from './firestore-utils';
 import { NotifyService } from './notify.service';
+import { ImageReleaseService } from './image-release.service';
 
 /**
  * Saved PDFs are stored as snapshots of the data used to render them (a few KB each)
@@ -32,6 +35,7 @@ export class BudgetVersionService {
   private budgetService = inject(BudgetService);
   private transloco = inject(TranslocoService);
   private notify = inject(NotifyService);
+  private imageRelease = inject(ImageReleaseService);
 
   /** In-memory list per budget so reopening the dialog costs no reads. */
   private readonly cache = new Map<string, BudgetVersion[]>();
@@ -71,7 +75,15 @@ export class BudgetVersionService {
     };
   }
 
-  /** Stores a new version: 1 write for the snapshot + 1 for the budget's counter. */
+  /** Photos and logo a version shows: they must stay in Cloudinary while it exists. */
+  private imagesOf(version: Pick<BudgetVersion, 'budget' | 'company'>): string[] {
+    return [...(version.budget.images ?? []), version.company.icon].filter((u): u is string => !!u);
+  }
+
+  /**
+   * Stores a new version: 1 write for the snapshot + 1 for the budget, which records the
+   * version count and the images versions use (so they are not deleted while needed).
+   */
   save(budget: Budget, company: Company): BudgetVersion {
     const ref = doc(this.colRef(budget));
     const versionNumber = (budget.versionCount ?? 0) + 1;
@@ -80,9 +92,14 @@ export class BudgetVersionService {
 
     const batch = writeBatch(this.firestore);
     batch.set(ref, { ...snapshot, createdAt: serverTimestamp() });
+    const images = this.imagesOf(snapshot);
     batch.set(
       doc(this.firestore, Collections.Company, budget.companyId, Collections.Budgets, budget.id),
-      { versionCount: increment(1), updatedAt: serverTimestamp() },
+      {
+        versionCount: increment(1),
+        ...(images.length ? { versionImages: arrayUnion(...images) } : {}),
+        updatedAt: serverTimestamp(),
+      },
       { merge: true }
     );
     commitInBackground(batch.commit(), error => {
@@ -90,7 +107,8 @@ export class BudgetVersionService {
       this.cache.delete(budget.id);
     });
 
-    this.budgetService.applyLocalVersionCount(budget, versionNumber);
+    const versionImages = [...new Set([...(budget.versionImages ?? []), ...images])];
+    this.budgetService.applyLocalVersionInfo(budget, versionNumber, versionImages);
     const list = this.cache.get(budget.id);
     if (list) this.cache.set(budget.id, [version, ...list]);
     return version;
@@ -110,12 +128,27 @@ export class BudgetVersionService {
     return list;
   }
 
+  /**
+   * Deletes a version. Images only that version used are removed from `versionImages`
+   * and released (deleted from Cloudinary if no budget uses them either).
+   * The versions list must have been loaded (the versions dialog does it).
+   */
   delete(budget: Budget, version: BudgetVersion): void {
+    const loaded = this.cache.get(budget.id);
+    const remaining = (loaded ?? []).filter(v => v.id !== version.id);
+    const stillShown = new Set(remaining.flatMap(v => this.imagesOf(v)));
+    // Without the full list we cannot know what the other versions use: keep everything.
+    const freed = loaded ? this.imagesOf(version).filter(url => !stillShown.has(url)) : [];
+
     const batch = writeBatch(this.firestore);
     batch.delete(doc(this.colRef(budget), version.id));
     batch.set(
       doc(this.firestore, Collections.Company, budget.companyId, Collections.Budgets, budget.id),
-      { versionCount: increment(-1), updatedAt: serverTimestamp() },
+      {
+        versionCount: increment(-1),
+        ...(freed.length ? { versionImages: arrayRemove(...freed) } : {}),
+        updatedAt: serverTimestamp(),
+      },
       { merge: true }
     );
     commitInBackground(batch.commit(), error => {
@@ -123,8 +156,9 @@ export class BudgetVersionService {
       this.cache.delete(budget.id);
     });
 
-    const remaining = (this.cache.get(budget.id) ?? []).filter(v => v.id !== version.id);
-    this.cache.set(budget.id, remaining);
-    this.budgetService.applyLocalVersionCount(budget, Math.max(0, (budget.versionCount ?? 1) - 1));
+    if (loaded) this.cache.set(budget.id, remaining);
+    const versionImages = (budget.versionImages ?? []).filter(url => !freed.includes(url));
+    this.budgetService.applyLocalVersionInfo(budget, Math.max(0, (budget.versionCount ?? 1) - 1), versionImages);
+    this.imageRelease.release(budget.companyId, freed);
   }
 }

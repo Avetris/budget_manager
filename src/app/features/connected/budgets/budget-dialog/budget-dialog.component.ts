@@ -31,11 +31,12 @@ import { ClientService } from '@core/services/client.service';
 import { TaskService } from '@core/services/task.service';
 import { BudgetService } from '@core/services/budget.service';
 import { BudgetStorageService } from '@core/services/budget-storage.service';
+import { ImageReleaseService } from '@core/services/image-release.service';
 import { CompanyService } from '@core/services/company.service';
 import { GeneratorService } from '@core/services/generator.service';
 import { NetworkService } from '@core/services/network.service';
 import { NotifyService } from '@core/services/notify.service';
-import { roundMoney } from '@core/services/firestore-utils';
+import { computeTotals, roundMoney } from '@utils/budget-math';
 
 export interface BudgetDialogData {
   budget: Budget;
@@ -77,6 +78,7 @@ export class BudgetDialogComponent implements OnInit {
   readonly budgetService = inject(BudgetService);
   readonly companyService = inject(CompanyService);
   readonly storageService = inject(BudgetStorageService);
+  private imageRelease = inject(ImageReleaseService);
   readonly generator = inject(GeneratorService);
   readonly network = inject(NetworkService);
   readonly notify = inject(NotifyService);
@@ -108,15 +110,11 @@ export class BudgetDialogComponent implements OnInit {
 
   readonly totals = computed(() => {
     this.formValue();
-    const lineTotal = (c: AbstractControl) =>
-      (Number(c.get('price')?.value) || 0) * (Number(c.get('count')?.value) || 0);
-    let subtotal = this.ungroupedTasks.controls.reduce((acc, c) => acc + lineTotal(c), 0);
-    for (const g of this.groups.controls) {
-      subtotal += (g.get('tasks') as FormArray).controls.reduce((acc, c) => acc + lineTotal(c), 0);
-    }
-    subtotal = roundMoney(subtotal);
-    const vatAmount = roundMoney(subtotal * ((Number(this.form.controls.vatRate.value) || 0) / 100));
-    return { subtotal, vatAmount, total: roundMoney(subtotal + vatAmount) };
+    const lines = [
+      ...this.ungroupedTasks.getRawValue(),
+      ...this.groups.controls.flatMap(g => (g.get('tasks') as FormArray).getRawValue()),
+    ];
+    return computeTotals(lines, this.form.controls.vatRate.value);
   });
 
   readonly clientComparisonFunction = (option: Client | null, value: Client | null): boolean =>
@@ -314,7 +312,6 @@ export class BudgetDialogComponent implements OnInit {
       const budgetId = this.editing?.id ?? this.budgetService.newId();
 
       const removed = (this.editing?.images ?? []).filter(url => !this.existingImages().includes(url));
-      if (removed.length > 0) this.storageService.trackDeletedImages(removed, companyId, budgetId);
 
       const uploaded =
         this.selectedFiles.length > 0
@@ -324,6 +321,9 @@ export class BudgetDialogComponent implements OnInit {
       const content = this.buildContent([...this.existingImages(), ...uploaded]);
       if (this.editing) this.budgetService.update(this.editing, content);
       else this.budgetService.create(content, budgetId);
+      // After the update, so the check sees the new list. Photos a saved version or
+      // another budget still uses are kept.
+      this.imageRelease.release(companyId, removed);
 
       this.previewImageUrls().forEach(url => URL.revokeObjectURL(url));
       this.dialogRef.close(true);

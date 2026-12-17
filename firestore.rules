@@ -7,11 +7,13 @@ rules_version = '2';
 //   companies/{companyId}/catalog/{tasks|clients} { items: { [id]: item } }
 //   companies/{companyId}/budgets/{budgetId}     budget (soft delete: deleted = true)
 //   companies/{companyId}/budgets/{budgetId}/versions/{versionId}   frozen snapshot
-//   deleted_images/{id}                          queue for a future Cloudinary cleanup job
 //
-// Note: each request that calls get()/exists() on the user document is billed one
-// extra read (cached within the request). Custom auth claims would avoid it, but they
-// need the Admin SDK (Cloud Functions or a script).
+// Who can do what comes from the user's custom claims when they exist, so most
+// requests cost no extra read:  bm = 1 (claims present), cid = companyId, adm = isAdmin.
+// The claims are copied from user/{uid} by scripts/sync-claims.mjs (GitHub Action,
+// every 3 hours and on demand). Until a user has claims (new users, or before the first sync)
+// the rules read user/{uid} instead, which costs one extra billed read per request.
+// Changes to an existing user (company, admin, removal) take effect after the next sync.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -19,16 +21,26 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function hasClaims() {
+      return request.auth.token.get('bm', null) != null;
+    }
+
     function profile() {
       return get(/databases/$(database)/documents/user/$(request.auth.uid)).data;
     }
 
     function isAdmin() {
-      return signedIn() && profile().get('isAdmin', false) == true;
+      return signedIn() && (
+        (hasClaims() && request.auth.token.get('adm', false) == true)
+        || (!hasClaims() && profile().get('isAdmin', false) == true)
+      );
     }
 
     function inCompany(companyId) {
-      return signedIn() && (profile().get('companyId', '') == companyId || profile().get('isAdmin', false) == true);
+      return signedIn() && (
+        (hasClaims() && (request.auth.token.get('cid', '') == companyId || request.auth.token.get('adm', false) == true))
+        || (!hasClaims() && (profile().get('companyId', '') == companyId || profile().get('isAdmin', false) == true))
+      );
     }
 
     match /user/{uid} {
@@ -41,7 +53,7 @@ service cloud.firestore {
     }
 
     match /user_temp/{email} {
-      allow get, delete: if signedIn() && request.auth.token.email == email;
+      allow get, delete: if signedIn() && (request.auth.token.email == email || isAdmin());
       allow list, create, update: if isAdmin();
     }
 
@@ -56,7 +68,8 @@ service cloud.firestore {
       match /budgets/{budgetId} {
         allow read: if inCompany(companyId);
         allow create, update: if inCompany(companyId) && request.resource.data.companyId == companyId;
-        // Budgets are soft-deleted so other devices notice; hard deletes are admin only.
+        // Deleting a budget replaces it with a small { number, deleted } marker (an update)
+        // so other devices notice; removing the document itself is admin only.
         allow delete: if isAdmin();
 
         match /versions/{versionId} {
@@ -66,11 +79,6 @@ service cloud.firestore {
           allow update: if false;
         }
       }
-    }
-
-    match /deleted_images/{id} {
-      allow create: if inCompany(request.resource.data.companyId);
-      allow read, delete: if isAdmin();
     }
   }
 }

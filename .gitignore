@@ -46,3 +46,6 @@ Thumbs.db
 
 # Firebase emulator logs
 *-debug.log
+/scripts/node_modules
+/backup*.json
+/backup*.json.enc

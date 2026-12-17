@@ -13,6 +13,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { TranslocoModule } from '@jsverse/transloco';
 
 import { BudgetService } from '@core/services/budget.service';
+import { ImageReleaseService } from '@core/services/image-release.service';
+import { NotifyService } from '@core/services/notify.service';
 import { Budget, BUDGET_STATUSES, BudgetStatus } from '@core/models/budget.model';
 import { confirmDialog } from '@shared/dialog/confirm';
 import { BudgetDialogComponent, BudgetDialogData } from './budget-dialog/budget-dialog.component';
@@ -44,6 +46,8 @@ export class BudgetsComponent {
   readonly dialog = inject(MatDialog);
   readonly budgetService = inject(BudgetService);
   readonly pdf = inject(BudgetPdfActions);
+  private imageRelease = inject(ImageReleaseService);
+  private notify = inject(NotifyService);
 
   readonly statuses = BUDGET_STATUSES;
   displayedColumns: string[] = ['number', 'client', 'date', 'status', 'total', 'actions'];
@@ -113,14 +117,25 @@ export class BudgetsComponent {
   }
 
   async delete(budget: Budget): Promise<void> {
+    if ((budget.versionCount ?? 0) > 0 && !navigator.onLine) {
+      this.notify.error('errors.delete_offline');
+      return;
+    }
+    const versions = budget.versionCount ?? 0;
     const ok = await confirmDialog(this.dialog, {
       title: 'budgets.delete_title',
-      message: 'budgets.delete_message',
-      params: { number: budget.number },
+      message: versions > 0 ? 'budgets.delete_message_versions' : 'budgets.delete_message',
+      params: { number: budget.number, versions },
       confirm: 'generic.delete',
       danger: true,
     });
-    if (ok) this.budgetService.delete(budget);
+    if (!ok) return;
+    try {
+      const images = await this.budgetService.delete(budget);
+      this.imageRelease.release(budget.companyId, images);
+    } catch (error) {
+      this.notify.error('errors.delete', error);
+    }
   }
 
   getStatusClass(status: BudgetStatus): string {

@@ -7,6 +7,7 @@ const AUTH = 'http://localhost:9099';
 const FIRESTORE = `http://localhost:8080/v1/projects/${PROJECT}/databases/(default)/documents`;
 
 export const TEST_USER = { email: 'demo@example.test', password: 'demo-password-123' };
+export const TEST_ADMIN = { email: 'admin@example.test', password: 'demo-password-123' };
 const COMPANY_ID = 'demo-company';
 
 const toFields = obj =>
@@ -28,21 +29,19 @@ async function put(path, data) {
   if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
 }
 
-const signUp = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ ...TEST_USER, returnSecureToken: true }),
-});
-let uid = (await signUp.json()).localId;
-if (!uid) {
-  const signIn = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...TEST_USER, returnSecureToken: true }),
-  });
-  uid = (await signIn.json()).localId;
+async function ensureUser({ email, password }) {
+  const body = JSON.stringify({ email, password, returnSecureToken: true });
+  const headers = { 'Content-Type': 'application/json' };
+  const signUp = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key`, { method: 'POST', headers, body });
+  const created = (await signUp.json()).localId;
+  if (created) return created;
+  const signIn = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key`, { method: 'POST', headers, body });
+  return (await signIn.json()).localId;
 }
 
+const uid = await ensureUser(TEST_USER);
+const adminUid = await ensureUser(TEST_ADMIN);
+await put(`user/${adminUid}`, { isAdmin: true, email: TEST_ADMIN.email });
 await put(`user/${uid}`, { companyId: COMPANY_ID, isAdmin: false, email: TEST_USER.email });
 await put(`companies/${COMPANY_ID}`, {
   name: 'Demo Reformas S.L.',
@@ -57,4 +56,4 @@ await put(`companies/${COMPANY_ID}`, {
   conditions: 'Condición de ejemplo 1.\nCondición de ejemplo 2.',
   garanty: 'Garantía de 1 año en acabados.',
 });
-console.log(`Seeded emulator. Sign in with ${TEST_USER.email} (password in scripts/seed-emulator.mjs).`);
+console.log(`Seeded emulator. Sign in with ${TEST_USER.email} (company user) or ${TEST_ADMIN.email} (admin); passwords in scripts/seed-emulator.mjs.`);

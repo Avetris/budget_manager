@@ -11,6 +11,7 @@ import {
   setDoc,
   Timestamp,
   where,
+  writeBatch,
 } from '@angular/fire/firestore';
 import { Budget, BudgetContent, BudgetStatus } from '../models/budget.model';
 import { Collections } from '@utils/const';
@@ -18,13 +19,14 @@ import { CompanyService } from './company.service';
 import { commitInBackground, toMillis } from './firestore-utils';
 import { NetworkService } from './network.service';
 import { NotifyService } from './notify.service';
+import { nextBudgetNumber } from '@utils/budget-math';
 
 /**
  * Budgets use an incremental sync on top of Firestore's persistent (IndexedDB) cache:
  *  1. Everything already known is read from the local cache (0 billed reads).
  *  2. Only documents with `updatedAt` newer than the newest cached one are requested from
  *     the server. With no changes this costs 1 read instead of 1 read per budget.
- * Deletes are soft (`deleted: true`) so that step 2 also tells other devices about them.
+ * Deleting leaves a small marker (`deleted: true`) so that step 2 also tells other devices.
  */
 @Injectable({ providedIn: 'root' })
 export class BudgetService {
@@ -190,15 +192,40 @@ export class BudgetService {
     this.setLocal(updated);
   }
 
-  delete(budget: Budget): void {
-    const updated: Budget = { ...budget, deleted: true, updatedAt: Date.now() };
-    this.write(updated, { deleted: true });
-    this.setLocal(updated);
+  /**
+   * Deletes the budget and all its saved versions. Only a marker with the number stays,
+   * so other devices remove it on their next sync and the number is never reused.
+   * Needs a connection when the budget has versions (their ids are read from the server).
+   * Returns the images the budget and its versions used, for the caller to release.
+   */
+  async delete(budget: Budget): Promise<string[]> {
+    const ref = doc(this.firestore, this.colPath(budget.companyId), budget.id);
+    const batch = writeBatch(this.firestore);
+    if ((budget.versionCount ?? 0) > 0) {
+      const versions = await getDocsFromServer(collection(ref, Collections.Versions));
+      versions.docs.forEach(v => batch.delete(v.ref));
+    }
+    const marker = { companyId: budget.companyId, number: budget.number, deleted: true };
+    batch.set(ref, { ...marker, updatedAt: serverTimestamp() });
+    commitInBackground(batch.commit(), error => {
+      this.notify.error('errors.delete', error);
+      this.cache.delete(budget.companyId);
+      this.load(budget.companyId);
+    });
+    this.setLocal({ ...marker, id: budget.id, updatedAt: Date.now() } as Budget);
+    return [...(budget.images ?? []), ...(budget.versionImages ?? [])];
   }
 
-  /** Used by the versions service, which writes the counter in its own batch. */
-  applyLocalVersionCount(budget: Budget, versionCount: number): void {
-    this.setLocal({ ...budget, versionCount, updatedAt: Date.now() });
+  /** Used by the versions service, which writes these fields in its own batch. */
+  applyLocalVersionInfo(budget: Budget, versionCount: number, versionImages: string[]): void {
+    const current = this.cache.get(budget.companyId)?.get(budget.id) ?? budget;
+    this.setLocal({ ...current, versionCount, versionImages, updatedAt: Date.now() });
+  }
+
+  /** Every budget of a company known on this device, deleted markers included; null if not loaded. */
+  allForCompany(companyId: string): Budget[] | null {
+    const map = this.cache.get(companyId);
+    return map ? [...map.values()] : null;
   }
 
   getById(id: string): Budget | undefined {
@@ -207,13 +234,9 @@ export class BudgetService {
 
   /** Next number for the year (e.g. 2026-007), from the budgets already known locally. */
   nextNumber(date = new Date()): string {
-    const year = String(date.getFullYear());
+    // Includes soft-deleted budgets, so a deleted number is never reused.
     const all = [...(this.cache.get(this.companyService.activeCompany()?.id ?? '')?.values() ?? [])];
-    const max = all
-      .map(b => b.number.match(/^(\d{4})-(\d+)$/))
-      .filter((m): m is RegExpMatchArray => !!m && m[1] === year)
-      .reduce((acc, m) => Math.max(acc, Number(m[2])), 0);
-    return `${year}-${String(max + 1).padStart(3, '0')}`;
+    return nextBudgetNumber(all.map(b => b.number), date);
   }
 
   isNumberTaken(number: string, exceptId?: string): boolean {

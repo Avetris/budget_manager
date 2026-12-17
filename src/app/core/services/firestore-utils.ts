@@ -39,6 +39,4 @@ export function commitInBackground(write: Promise<unknown>, onError: (error: unk
   write.catch(onError);
 }
 
-export function roundMoney(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
-}
+export { roundMoney } from '@utils/budget-math';

@@ -2,6 +2,9 @@
 export const environment = {
   production: false,
   useEmulators: true,
+  appCheckSiteKey: '',
+  // `npm run dev` in cloudflare/image-cleaner (wrangler dev, with .dev.vars for the emulators).
+  imageCleanerUrl: 'http://localhost:8787',
   firebaseConfig: {
     apiKey: 'demo-key',
     authDomain: 'demo-budgets.firebaseapp.com',

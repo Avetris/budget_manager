@@ -6,7 +6,6 @@ export const Collections = {
     Versions: 'versions',
     Users: 'user',
     UsersTemp: 'user_temp',
-    DeletedImages: 'deleted_images',
 }
 
 export const CatalogDocs = {
@@ -16,3 +15,6 @@ export const CatalogDocs = {
 
 /** Bump when the PDF layout changes. Stored in every saved version. */
 export const PDF_RENDERER_VERSION = 1;
+
+/** Workflow that copies user access into auth claims; the admin page links to it. */
+export const CLAIMS_SYNC_WORKFLOW_URL = 'https://github.com/Avetris/budget_manager/actions/workflows/sync-claims.yml';

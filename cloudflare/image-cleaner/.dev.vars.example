@@ -1,0 +1,6 @@
+# Copy to .dev.vars for `npm run dev` against the local Firebase emulators.
+# (.dev.vars is git-ignored; never set these in production.)
+FIREBASE_PROJECT_ID=demo-budgets
+FIREBASE_EMULATOR=true
+FIRESTORE_URL=http://localhost:8080
+CLOUDINARY_API_SECRET=your-api-secret

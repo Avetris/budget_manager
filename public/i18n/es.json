@@ -88,7 +88,8 @@
         "subtotal_no_vat": "Subtotal (sin IVA)",
         "total_with_vat": "Total (con IVA)",
         "delete_title": "Eliminar presupuesto",
-        "delete_message": "¿Seguro que quieres eliminar el presupuesto {{number}}? Sus versiones guardadas también dejarán de estar visibles."
+        "delete_message": "¿Seguro que quieres eliminar el presupuesto {{number}}? Se borrarán también sus fotos que no use otro presupuesto. No se puede deshacer.",
+        "delete_message_versions": "Se eliminará el presupuesto {{number}} junto con sus versiones guardadas ({{versions}}) y las fotos que no use otro presupuesto. No se puede deshacer."
     },
     "clients": {
         "create_title": "Nuevo Cliente",
@@ -274,6 +275,46 @@
         "pdf": "No se pudo generar el PDF",
         "upload": "No se pudo subir la imagen",
         "form_invalid": "Revisa los campos marcados en rojo",
-        "images_offline": "Las imágenes nuevas necesitan conexión para subirse"
+        "images_offline": "Las imágenes nuevas necesitan conexión para subirse",
+        "delete_offline": "Necesitas conexión para eliminar un presupuesto con versiones guardadas."
+    },
+    "admin": {
+        "title": "Administración",
+        "subtitle": "Empresas, usuarios e invitaciones",
+        "reload": "Recargar",
+        "offline": "Sin conexión: los cambios de administración necesitan conexión.",
+        "companies": "Empresas",
+        "companies_hint": "Cada empresa tiene sus propios presupuestos, tareas y clientes.",
+        "users_count": "{{count}} usuario(s)",
+        "active": "Activa",
+        "open": "Abrir empresa",
+        "no_companies": "Todavía no hay empresas.",
+        "create_company": "Crear empresa",
+        "company_created": "Empresa \"{{name}}\" creada",
+        "users": "Usuarios",
+        "users_hint": "Quién puede entrar y a qué empresa.",
+        "sync_notice": "Los cambios de acceso en usuarios existentes (empresa, administrador o eliminación) se aplican en la siguiente sincronización automática (máx. 3 horas) y, después, en menos de 1 hora.",
+        "sync_now": "Sincronizar ahora en GitHub",
+        "you": "(tú)",
+        "access": "Acceso",
+        "all_companies": "Administrador (todas las empresas)",
+        "remove": "Quitar acceso",
+        "remove_user_title": "Quitar acceso",
+        "remove_user_message": "{{email}} ya no podrá ver ninguna empresa. Su cuenta de acceso se mantiene.",
+        "no_users": "No hay usuarios.",
+        "invitations": "Invitaciones pendientes",
+        "pending": "Pendiente",
+        "no_invitations": "No hay invitaciones pendientes.",
+        "cancel_invite": "Cancelar invitación",
+        "cancel_invite_title": "Cancelar invitación",
+        "cancel_invite_message": "Se eliminará la invitación de {{email}}.",
+        "email": "Email del usuario",
+        "invite_hint": "Crea su cuenta en Firebase Authentication con este email; al entrar por primera vez se aplicará la invitación.",
+        "invite": "Invitar",
+        "invited": "Invitación creada para {{email}}",
+        "already_user": "Ese email ya tiene acceso.",
+        "user_updated": "Acceso actualizado",
+        "load_error": "No se pudieron cargar los usuarios",
+        "save_error": "No se pudo guardar el cambio"
     }
 }

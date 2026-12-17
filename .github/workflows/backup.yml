@@ -1,0 +1,58 @@
+# Weekly encrypted Firestore backup (Sunday night), kept 90 days as a workflow artifact.
+# Also runnable by hand. (Unused images are deleted by the app itself, through the
+# Cloudflare Worker in cloudflare/image-cleaner, so no cleanup job is needed.)
+#
+# Secrets:
+#   FIREBASE_ADMIN_SERVICE_ACCOUNT  JSON key (roles: Firebase Authentication Admin, Cloud Datastore User)
+#   BACKUP_PASSPHRASE               long random password; keep a copy outside GitHub or the
+#                                   backups cannot be decrypted
+name: Firestore backup
+on:
+  schedule:
+    - cron: '30 2 * * 0'
+  workflow_dispatch:
+concurrency:
+  group: backup
+permissions:
+  contents: read
+env:
+  FIREBASE_PROJECT_ID: budgetsmanager
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripts/package-lock.json
+      - run: npm ci --prefix scripts
+      - name: Write credentials
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_ADMIN_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+
+      - name: Back up Firestore
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          test -n "$BACKUP_PASSPHRASE" || { echo "BACKUP_PASSPHRASE secret is missing"; exit 1; }
+          name="firestore-$(date -u +%Y-%m-%d)"
+          node scripts/backup-firestore.mjs "$RUNNER_TEMP/$name.json"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE \
+            -in "$RUNNER_TEMP/$name.json" -out "$RUNNER_TEMP/$name.json.enc"
+          rm -f "$RUNNER_TEMP/$name.json"
+          echo "BACKUP_FILE=$RUNNER_TEMP/$name.json.enc" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firestore-backup
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

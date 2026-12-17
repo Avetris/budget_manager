@@ -1,16 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { addDoc, collection, Firestore } from '@angular/fire/firestore';
-import { DeletedImage } from '@core/models/deleted-images.model';
-import { Collections } from '@utils/const';
+import { cloudinaryPublicId } from '@utils/budget-math';
 
 const MAX_UPLOAD_SIDE = 2000;
 
 @Injectable({ providedIn: 'root' })
 export class BudgetStorageService {
   private readonly http = inject(HttpClient);
-  private readonly firestore = inject(Firestore);
 
   private readonly cloudName = 'avetrisbm';
   private readonly uploadPreset = 'budget_manager';
@@ -57,26 +54,6 @@ export class BudgetStorageService {
   }
 
   getPublicIdFromUrl(url: string): string | undefined {
-    const match = url.match(/\/v\d+\/(.+)\.[a-z]+$/i);
-    return match ? match[1] : undefined;
-  }
-
-  /**
-   * Queues removed images for a future cleanup job (deleting from Cloudinary needs the
-   * API secret, so it cannot happen in the browser). Images still referenced by a saved
-   * version must not be deleted: the cleanup job has to check the versions first.
-   */
-  trackDeletedImages(urls: string[], companyId: string, budgetId: string): void {
-    const deletedCollection = collection(this.firestore, Collections.DeletedImages);
-    for (const url of urls) {
-      const record: DeletedImage = {
-        url,
-        publicId: this.getPublicIdFromUrl(url),
-        companyId,
-        budgetId,
-        deletedAt: new Date().toISOString(),
-      };
-      addDoc(deletedCollection, record).catch(error => console.warn('Could not track deleted image', error));
-    }
+    return cloudinaryPublicId(url);
   }
 }

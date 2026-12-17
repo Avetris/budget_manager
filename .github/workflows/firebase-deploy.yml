@@ -1,0 +1,25 @@
+# Deploys the live website when main changes. Nothing is deployed if a test or the
+# build fails. Firestore rules and indexes are NOT deployed here: deploy them by hand
+# when they change, with:  firebase deploy --only firestore
+name: Deploy to Firebase Hosting (live)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: deploy-live
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/checks
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BUDGETSMANAGER }}
+          projectId: budgetsmanager
+          channelId: live

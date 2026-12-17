@@ -58,6 +58,26 @@ export class CompanyService {
     }
   }
 
+  /** Admin only: creates a company with empty settings and makes it the active one. */
+  async createCompany(data: Pick<Company, 'name' | 'nif' | 'email'>): Promise<Company> {
+    const ref = doc(collection(this.firestore, Collections.Company));
+    const company: Company = {
+      id: ref.id,
+      name: data.name.trim(),
+      nif: data.nif.trim().toUpperCase(),
+      email: data.email.trim(),
+      icon: '', web: '', street: '', city: '', phone: '',
+      header: [], conditions: '', garanty: '',
+    };
+    const { id, ...stored } = company;
+    const write = setDoc(ref, stored);
+    this._companies.update(list => [...list, company].sort((a, b) => a.name.localeCompare(b.name)));
+    if (navigator.onLine) await write;
+    else write.catch(error => console.error('Company creation rejected:', error));
+    this.selectCompanyById(company.id);
+    return company;
+  }
+
   /** Resolves once written to the local cache; the server sync continues in the background. */
   async updateActiveCompany(data: Partial<Omit<Company, 'id'>>): Promise<void> {
     const current = this._activeCompany();

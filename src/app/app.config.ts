@@ -15,6 +15,7 @@ import {
   connectFirestoreEmulator,
 } from '@angular/fire/firestore';
 import { connectAuthEmulator, getAuth, provideAuth } from '@angular/fire/auth';
+import { initializeAppCheck, provideAppCheck, ReCaptchaV3Provider } from '@angular/fire/app-check';
 import { provideHttpClient } from '@angular/common/http';
 import { TranslocoHttpLoader } from './transloco-loader';
 import { provideTransloco } from '@jsverse/transloco';
@@ -22,6 +23,26 @@ import localeEs from '@angular/common/locales/es';
 import { registerLocaleData } from '@angular/common';
 
 registerLocaleData(localeEs, 'es-ES');
+
+/**
+ * App Check proves requests come from this app, so nobody can use the public API key
+ * from a script to burn the free Firestore quota. On localhost a debug token is used
+ * instead of reCAPTCHA: it is printed in the browser console the first time, and must be
+ * added once in Firebase console > App Check > Manage debug tokens.
+ */
+const appCheckProviders = environment.appCheckSiteKey && !environment.useEmulators
+  ? [
+      provideAppCheck(() => {
+        if (location.hostname === 'localhost') {
+          (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+        }
+        return initializeAppCheck(getApp(), {
+          provider: new ReCaptchaV3Provider(environment.appCheckSiteKey),
+          isTokenAutoRefreshEnabled: true,
+        });
+      }),
+    ]
+  : [];
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -34,6 +55,7 @@ export const appConfig: ApplicationConfig = {
       registrationStrategy: 'registerWhenStable:30000',
     }),
     provideFirebaseApp(() => initializeApp(environment.firebaseConfig)),
+    ...appCheckProviders,
     provideAuth(() => {
       const auth = getAuth();
       if (environment.useEmulators) connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });

@@ -37,13 +37,16 @@ export interface BudgetContent {
  * Stored at companies/{companyId}/budgets/{id}.
  * `updatedAt` (server time, millis once read) drives the incremental sync:
  * only documents changed since the last sync are read from the server.
- * Deleting is a soft delete (`deleted: true`) so other devices learn about it.
+ * Deleting removes the versions and leaves only a marker ({ number, deleted: true }) so
+ * other devices learn about it and the number is never reused.
  */
 export interface Budget extends BudgetContent {
     id: string;
     companyId: string;
     status: BudgetStatus;
     versionCount?: number;
+    /** Photos and logos used by this budget's saved versions; they are kept while listed. */
+    versionImages?: string[];
     createdAt?: number;
     updatedAt?: number;
     deleted?: boolean;

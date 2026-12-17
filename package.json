@@ -9,7 +9,13 @@
     "test": "ng test",
     "start:emulator": "ng serve -c emulator",
     "emulators": "firebase emulators:start --only auth,firestore --project demo-budgets",
-    "seed:emulator": "node scripts/seed-emulator.mjs"
+    "seed:emulator": "node scripts/seed-emulator.mjs",
+    "test:ci": "ng test --watch=false --browsers=ChromeHeadless",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-budgets \"node --test tests/rules/firestore.rules.test.mjs\"",
+    "claims:sync": "node scripts/sync-claims.mjs",
+    "backup": "node scripts/backup-firestore.mjs",
+    "restore": "node scripts/restore-firestore.mjs",
+    "test:worker": "node --test cloudflare/image-cleaner/test/worker.test.mjs"
   },
   "prettier": {
     "printWidth": 100,
@@ -45,6 +51,7 @@
     "@angular/build": "^20.3.21",
     "@angular/cli": "^20.3.21",
     "@angular/compiler-cli": "^20.3.0",
+    "@firebase/rules-unit-testing": "^4.0.1",
     "@types/jasmine": "~5.1.0",
     "@types/pdfmake": "^0.3.3",
     "jasmine-core": "~5.9.0",

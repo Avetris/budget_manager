@@ -88,7 +88,8 @@
         "subtotal_no_vat": "Subtotal (excl. VAT)",
         "total_with_vat": "Total (incl. VAT)",
         "delete_title": "Delete budget",
-        "delete_message": "Delete budget {{number}}? Its saved versions will no longer be visible either."
+        "delete_message": "Delete budget {{number}}? The photos no other budget uses are deleted too. This cannot be undone.",
+        "delete_message_versions": "Budget {{number}} will be deleted together with its saved versions ({{versions}}) and the photos no other budget uses. This cannot be undone."
     },
     "clients": {
         "create_title": "New Client",
@@ -274,6 +275,46 @@
         "pdf": "The PDF could not be generated",
         "upload": "The image could not be uploaded",
         "form_invalid": "Check the fields marked in red",
-        "images_offline": "New images need a connection to be uploaded"
+        "images_offline": "New images need a connection to be uploaded",
+        "delete_offline": "You need a connection to delete a budget with saved versions."
+    },
+    "admin": {
+        "title": "Administration",
+        "subtitle": "Companies, users and invitations",
+        "reload": "Reload",
+        "offline": "Offline: administration changes need a connection.",
+        "companies": "Companies",
+        "companies_hint": "Each company has its own budgets, tasks and clients.",
+        "users_count": "{{count}} user(s)",
+        "active": "Active",
+        "open": "Open company",
+        "no_companies": "No companies yet.",
+        "create_company": "Create company",
+        "company_created": "Company \"{{name}}\" created",
+        "users": "Users",
+        "users_hint": "Who can sign in, and to which company.",
+        "sync_notice": "Access changes to existing users (company, admin or removal) apply at the next automatic sync (at most 3 hours) and then within 1 hour.",
+        "sync_now": "Sync now on GitHub",
+        "you": "(you)",
+        "access": "Access",
+        "all_companies": "Administrator (all companies)",
+        "remove": "Remove access",
+        "remove_user_title": "Remove access",
+        "remove_user_message": "{{email}} will no longer see any company. Their sign-in account is kept.",
+        "no_users": "No users.",
+        "invitations": "Pending invitations",
+        "pending": "Pending",
+        "no_invitations": "No pending invitations.",
+        "cancel_invite": "Cancel invitation",
+        "cancel_invite_title": "Cancel invitation",
+        "cancel_invite_message": "The invitation for {{email}} will be deleted.",
+        "email": "User email",
+        "invite_hint": "Create their account in Firebase Authentication with this email; the invitation applies on their first sign-in.",
+        "invite": "Invite",
+        "invited": "Invitation created for {{email}}",
+        "already_user": "That email already has access.",
+        "user_updated": "Access updated",
+        "load_error": "Could not load the users",
+        "save_error": "Could not save the change"
     }
 }

@@ -1,3 +1,6 @@
+import { toObservable } from '@angular/core/rxjs-interop';
+import { CanActivateFn, Router } from '@angular/router';
+import { filter, map, take } from 'rxjs';
 import { inject, Injectable, signal } from '@angular/core';
 import { deleteDoc, doc, Firestore, setDoc } from '@angular/fire/firestore';
 import { UserConfig } from '../models/user-config.model';
@@ -60,3 +63,14 @@ export class UserService {
     }
   }
 }
+
+/** Lets only admins in; waits for the user profile to load first. */
+export const adminGuard: CanActivateFn = () => {
+  const userService = inject(UserService);
+  const router = inject(Router);
+  return toObservable(userService.state).pipe(
+    filter(state => state !== 'loading'),
+    take(1),
+    map(() => (userService.user()?.isAdmin ? true : router.createUrlTree(['/'])))
+  );
+};
